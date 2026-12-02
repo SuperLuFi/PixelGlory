@@ -96,7 +96,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnPick).setOnClickListener {
             pickImage.launch(arrayOf("image/*"))
         }
-        findViewById<MaterialButton>(R.id.btnStart).setOnClickListener { onStart() }
+        findViewById<MaterialButton>(R.id.btnStart).setOnClickListener { startDrawing() }
 
         if (Session.lastImageUri.isNotEmpty()) {
             runCatching { loadImage(Uri.parse(Session.lastImageUri)) }
@@ -269,7 +269,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ mulai
-    private fun onStart() {
+    private fun startDrawing() {
         if (Session.indices == null) {
             Toast.makeText(this, "Pilih gambar dulu", Toast.LENGTH_SHORT).show()
             return
