@@ -30,7 +30,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * Service aksesibilitas: menampilkan bar melayang berisi 3 tombol (play/pause, canvas, palet)
+ * Service aksesibilitas: menampilkan bar melayang berisi 4 tombol (play/pause, stop, canvas, palet)
  * dan menjalankan antrean tap/seret lewat dispatchGesture().
  */
 class DrawService : AccessibilityService() {
@@ -50,6 +50,7 @@ class DrawService : AccessibilityService() {
     private var playBtn: CircleIconButton? = null
     private var canvasBtn: CircleIconButton? = null
     private var paletteBtn: CircleIconButton? = null
+    private var stopBtn: CircleIconButton? = null
     private var selector: AreaSelectorView? = null
 
     private var state = RunState.IDLE
@@ -58,6 +59,11 @@ class DrawService : AccessibilityService() {
     private var queue: List<WorkItem> = emptyList()
     private var dragCoords: DragCoordinates? = null
     private var resumeIndex = 0
+
+    // Gambar/pengaturan yang dipakai run saat ini (untuk mendeteksi run basi).
+    private var runIndices: IntArray? = null
+    private var runSize = 0
+    private var runLevel = 0
 
     private val density get() = resources.displayMetrics.density
 
@@ -94,6 +100,15 @@ class DrawService : AccessibilityService() {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
+    /** true jika sedang menggambar atau dijeda (ada run yang belum selesai). */
+    fun isBusy(): Boolean = state != RunState.IDLE
+
+    fun statusLabel(): String = when (state) {
+        RunState.IDLE -> "siap"
+        RunState.RUNNING -> if (pauseFlag) "dijeda" else "menggambar"
+        RunState.PAUSED -> "dijeda"
+    }
+
     // ------------------------------------------------------------------ bar melayang
     fun showFloating() {
         if (bar != null) return
@@ -111,9 +126,10 @@ class DrawService : AccessibilityService() {
         }
 
         val play = CircleIconButton(this, CircleIconButton.Kind.PLAY)
+        val stop = CircleIconButton(this, CircleIconButton.Kind.STOP)
         val canvas = CircleIconButton(this, CircleIconButton.Kind.CANVAS)
         val palette = CircleIconButton(this, CircleIconButton.Kind.PALETTE)
-        for (b in listOf(play, canvas, palette)) {
+        for (b in listOf(play, stop, canvas, palette)) {
             container.addView(b, LinearLayout.LayoutParams(size, size).apply { setMargins(0, gap / 2, 0, gap / 2) })
         }
         canvas.marked = Session.canvas != null
@@ -133,6 +149,7 @@ class DrawService : AccessibilityService() {
         }
 
         attachDragAndTap(play, params, onTap = { onPlayTapped() }, onLong = { stopAndClose() })
+        attachDragAndTap(stop, params, onTap = { onStopTapped() })
         attachDragAndTap(canvas, params, onTap = { pickArea(isCanvas = true) })
         attachDragAndTap(palette, params, onTap = { pickArea(isCanvas = false) })
 
@@ -140,6 +157,7 @@ class DrawService : AccessibilityService() {
         bar = container
         barParams = params
         playBtn = play
+        stopBtn = stop
         canvasBtn = canvas
         paletteBtn = palette
         refreshPlayButton()
@@ -150,6 +168,7 @@ class DrawService : AccessibilityService() {
         bar = null
         barParams = null
         playBtn = null
+        stopBtn = null
         canvasBtn = null
         paletteBtn = null
     }
@@ -267,13 +286,37 @@ class DrawService : AccessibilityService() {
                 refreshPlayButton()
             }
             RunState.PAUSED -> {
-                pauseFlag = false
-                refreshPlayButton()
+                if (isRunStale()) {
+                    // Gambar/pengaturan sudah diganti: jangan lanjutkan antrean lama.
+                    resetRun()
+                    toast("Gambar berubah, mulai dari awal")
+                    startDrawing()
+                } else {
+                    pauseFlag = false
+                    refreshPlayButton()
+                }
             }
         }
     }
 
-    private fun resetRun() {
+    private fun isRunStale(): Boolean {
+        val cur = Session.indices
+        val old = runIndices
+        return cur == null || old == null || !cur.contentEquals(old) ||
+            Session.size != runSize || Session.level != runLevel
+    }
+
+    private fun onStopTapped() {
+        if (state == RunState.IDLE) {
+            toast("Tidak ada gambar yang sedang berjalan")
+            return
+        }
+        resetRun()
+        toast("Dihentikan. Tekan play untuk mulai dari awal.")
+    }
+
+    /** Hentikan run (jika ada) dan buang progres. Aman dipanggil kapan saja. */
+    fun resetRun() {
         job?.cancel()
         job = null
         state = RunState.IDLE
@@ -313,6 +356,9 @@ class DrawService : AccessibilityService() {
 
         queue = Planner.generateQueue(indices, Session.size, Session.level, cMin, cMax, pMin, pMax)
         dragCoords = Planner.dragCoordinates(pMin, pMax)
+        runIndices = indices.copyOf()
+        runSize = Session.size
+        runLevel = Session.level
         resumeIndex = 0
         pauseFlag = false
         state = RunState.RUNNING

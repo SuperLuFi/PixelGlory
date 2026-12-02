@@ -1,6 +1,7 @@
 package com.pixelglory.auto
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -15,6 +16,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
@@ -52,12 +54,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swAutoResize: MaterialSwitch
     private lateinit var lblSpeed: TextView
     private lateinit var lblDelay: TextView
+    private lateinit var tvStatus: TextView
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            // Gambar baru: buang antrean/progres gambar lama.
+            DrawService.instance?.resetRun()
             Session.lastImageUri = uri.toString()
             Session.save(this)
             loadImage(uri)
@@ -67,6 +72,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !night
         Session.load(this)
 
         imgOriginal = findViewById(R.id.imgOriginal)
@@ -86,6 +94,7 @@ class MainActivity : AppCompatActivity() {
         swAutoResize = findViewById(R.id.swAutoResize)
         lblSpeed = findViewById(R.id.lblSpeed)
         lblDelay = findViewById(R.id.lblDelay)
+        tvStatus = findViewById(R.id.tvStatus)
 
         setupSpinner(spLevel, R.array.levels)
         setupSpinner(spSampling, R.array.samplings)
@@ -97,10 +106,17 @@ class MainActivity : AppCompatActivity() {
             pickImage.launch(arrayOf("image/*"))
         }
         findViewById<MaterialButton>(R.id.btnStart).setOnClickListener { startDrawing() }
+        findViewById<MaterialButton>(R.id.btnStop).setOnClickListener { stopDrawing() }
+        findViewById<MaterialButton>(R.id.btnReset).setOnClickListener { resetImage() }
 
         if (Session.lastImageUri.isNotEmpty()) {
             runCatching { loadImage(Uri.parse(Session.lastImageUri)) }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateStatus()
     }
 
     private fun setupSpinner(sp: Spinner, arrayRes: Int) {
@@ -280,6 +296,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Session.save(this)
+        service.resetRun() // selalu mulai dari gambar yang sekarang, bukan antrean lama
         service.showFloating()
         Toast.makeText(
             this,
@@ -287,6 +304,50 @@ class MainActivity : AppCompatActivity() {
             Toast.LENGTH_LONG
         ).show()
         moveTaskToBack(true)
+    }
+
+    // ------------------------------------------------------------------ stop / reset
+    /** Hentikan gambar yang sedang berjalan/dijeda dan buang progresnya. */
+    private fun stopDrawing() {
+        val service = DrawService.instance
+        val msg = when {
+            service == null -> "Layanan aksesibilitas belum aktif"
+            !service.isBusy() -> "Tidak ada gambar yang sedang berjalan"
+            else -> {
+                service.resetRun()
+                "Dihentikan. Tekan play di bar untuk mulai dari awal."
+            }
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        updateStatus()
+    }
+
+    /** Kosongkan gambar terpilih (dan hentikan gambar yang berjalan) supaya bisa mulai gambar baru. */
+    private fun resetImage() {
+        job?.cancel()
+        DrawService.instance?.resetRun()
+        source = null
+        Session.indices = null
+        Session.lastImageUri = ""
+        Session.save(this)
+        imgOriginal.setImageDrawable(null)
+        imgPixel.setImageDrawable(null)
+        tileColors.text = "—"
+        tilePixels.text = "—"
+        tileTime.text = "—"
+        updateStatus()
+        Toast.makeText(this, "Gambar direset. Pilih gambar baru.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateStatus() {
+        val s = DrawService.instance
+        if (s == null) {
+            tvStatus.text = "Layanan aksesibilitas belum aktif"
+            tvStatus.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.dot_off, 0, 0, 0)
+        } else {
+            tvStatus.text = "Layanan aktif · ${s.statusLabel()}"
+            tvStatus.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.dot_on, 0, 0, 0)
+        }
     }
 
     private fun showServiceDialog() {

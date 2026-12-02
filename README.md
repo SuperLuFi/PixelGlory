@@ -1,5 +1,7 @@
 # PixelGlory untuk Android
 
+_by SuperLuFi - VikingGlory_
+
 Port dari PixelGlory (Python/Windows) ke Android. Gambar diubah jadi pixel-art berpalet Durango
 (16/32/64/128 piksel), lalu digambar otomatis dengan mengetuk layar lewat AccessibilityService.
 
@@ -11,7 +13,11 @@ Port dari PixelGlory (Python/Windows) ke Android. Gambar diubah jadi pixel-art b
    - **Ikon kotak (canvas)**: seret di layar untuk menandai area canvas game. Ada grid sesuai ukuran kanvas untuk membantu mengepaskan.
    - **Ikon palet**: seret untuk menandai area palet warna game.
    - **Play/Pause**: mulai, jeda, lanjut. Cincin di sekeliling = progres. **Tekan lama** = berhenti dan tutup bar.
+   - **Ikon stop (merah)**: hentikan gambar dan buang progres, jadi play berikutnya mulai dari awal.
 4. Titik hijau kecil di ikon = area sudah diatur (tersimpan, tidak perlu diulang tiap kali).
+
+### Gambar baru
+Di aplikasi: **Hentikan** (stop + reset progres), **Reset gambar** (kosongkan gambar), atau langsung **Pilih gambar** baru. Memilih gambar baru atau menekan **Mulai** selalu membuang antrean lama.
 
 Geser bar supaya tidak menutupi area canvas atau palet, karena ketukan akan mengenai bar.
 

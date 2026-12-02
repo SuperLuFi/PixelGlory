@@ -8,9 +8,9 @@ import android.graphics.RectF
 import android.view.View
 import kotlin.math.min
 
-/** Tombol bulat bergambar untuk bar melayang: play, pause, canvas, palet. */
+/** Tombol bulat bergambar untuk bar melayang: play, pause, stop, canvas, palet. */
 class CircleIconButton(ctx: Context, kind: Kind) : View(ctx) {
-    enum class Kind { PLAY, PAUSE, CANVAS, PALETTE }
+    enum class Kind { PLAY, PAUSE, STOP, CANVAS, PALETTE }
 
     var kind: Kind = kind
         set(v) { field = v; invalidate() }
@@ -40,6 +40,7 @@ class CircleIconButton(ctx: Context, kind: Kind) : View(ctx) {
     private fun accent(): Int = when (kind) {
         Kind.PLAY -> 0xFF6C5CE7.toInt()
         Kind.PAUSE -> 0xFFF59E0B.toInt()
+        Kind.STOP -> 0xFFEF4444.toInt()
         Kind.CANVAS -> 0xFF2D7FF9.toInt()
         Kind.PALETTE -> 0xFFF97316.toInt()
     }
@@ -69,6 +70,10 @@ class CircleIconButton(ctx: Context, kind: Kind) : View(ctx) {
             Kind.PAUSE -> {
                 c.drawRect(cx - r * 0.34f, cy - r * 0.36f, cx - r * 0.10f, cy + r * 0.36f, fill)
                 c.drawRect(cx + r * 0.10f, cy - r * 0.36f, cx + r * 0.34f, cy + r * 0.36f, fill)
+            }
+            Kind.STOP -> {
+                val s = r * 0.30f
+                c.drawRoundRect(cx - s, cy - s, cx + s, cy + s, 2f * d, 2f * d, fill)
             }
             Kind.CANVAS -> {
                 val s = r * 0.42f

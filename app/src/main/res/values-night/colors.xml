@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pg_bg">#0E0F16</color>
+    <color name="pg_card">#171923</color>
+    <color name="pg_tile">#1F2230</color>
+    <color name="pg_stroke">#2B2F42</color>
+    <color name="pg_text">#ECEAF8</color>
+    <color name="pg_text_dim">#9A9CB5</color>
+    <color name="pg_primary">#9D90FF</color>
+    <color name="pg_on_primary">#1A1052</color>
+    <color name="pg_danger_container">#4A1A20</color>
+    <color name="pg_on_danger_container">#FFD9DD</color>
+</resources>
