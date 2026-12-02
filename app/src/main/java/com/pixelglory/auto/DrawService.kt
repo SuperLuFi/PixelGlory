@@ -1,0 +1,442 @@
+package com.pixelglory.auto
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.LinearLayout
+import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.math.abs
+import kotlin.math.max
+
+/**
+ * Service aksesibilitas: menampilkan bar melayang berisi 3 tombol (play/pause, canvas, palet)
+ * dan menjalankan antrean tap/seret lewat dispatchGesture().
+ */
+class DrawService : AccessibilityService() {
+
+    companion object {
+        @Volatile var instance: DrawService? = null
+    }
+
+    private enum class RunState { IDLE, RUNNING, PAUSED }
+
+    private lateinit var wm: WindowManager
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var bar: LinearLayout? = null
+    private var barParams: WindowManager.LayoutParams? = null
+    private var playBtn: CircleIconButton? = null
+    private var canvasBtn: CircleIconButton? = null
+    private var paletteBtn: CircleIconButton? = null
+    private var selector: AreaSelectorView? = null
+
+    private var state = RunState.IDLE
+    private var pauseFlag = false
+    private var job: Job? = null
+    private var queue: List<WorkItem> = emptyList()
+    private var dragCoords: DragCoordinates? = null
+    private var resumeIndex = 0
+
+    private val density get() = resources.displayMetrics.density
+
+    // ------------------------------------------------------------------ siklus hidup
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    override fun onInterrupt() {
+        if (state == RunState.RUNNING) pauseFlag = true
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        shutdown()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        shutdown()
+        super.onDestroy()
+    }
+
+    private fun shutdown() {
+        instance = null
+        job?.cancel()
+        hideSelector()
+        hideFloating()
+        scope.cancel()
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    // ------------------------------------------------------------------ bar melayang
+    fun showFloating() {
+        if (bar != null) return
+        val d = density
+        val size = (48 * d).toInt()
+        val gap = (6 * d).toInt()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0xCC1E1E24.toInt())
+                cornerRadius = 30 * d
+            }
+            setPadding(gap, gap, gap, gap)
+        }
+
+        val play = CircleIconButton(this, CircleIconButton.Kind.PLAY)
+        val canvas = CircleIconButton(this, CircleIconButton.Kind.CANVAS)
+        val palette = CircleIconButton(this, CircleIconButton.Kind.PALETTE)
+        for (b in listOf(play, canvas, palette)) {
+            container.addView(b, LinearLayout.LayoutParams(size, size).apply { setMargins(0, gap / 2, 0, gap / 2) })
+        }
+        canvas.marked = Session.canvas != null
+        palette.marked = Session.palette != null
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (8 * d).toInt()
+            y = (120 * d).toInt()
+        }
+
+        attachDragAndTap(play, params, onTap = { onPlayTapped() }, onLong = { stopAndClose() })
+        attachDragAndTap(canvas, params, onTap = { pickArea(isCanvas = true) })
+        attachDragAndTap(palette, params, onTap = { pickArea(isCanvas = false) })
+
+        wm.addView(container, params)
+        bar = container
+        barParams = params
+        playBtn = play
+        canvasBtn = canvas
+        paletteBtn = palette
+        refreshPlayButton()
+    }
+
+    private fun hideFloating() {
+        bar?.let { runCatching { wm.removeView(it) } }
+        bar = null
+        barParams = null
+        playBtn = null
+        canvasBtn = null
+        paletteBtn = null
+    }
+
+    /** Tap = aksi; geser = pindahkan bar; tekan lama (opsional) = aksi lain. */
+    private fun attachDragAndTap(
+        v: View, params: WindowManager.LayoutParams,
+        onTap: () -> Unit, onLong: (() -> Unit)? = null
+    ) {
+        val slop = 10 * density
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        var longFired = false
+        val longRunnable = Runnable {
+            if (!moved) {
+                longFired = true
+                onLong?.invoke()
+            }
+        }
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY
+                    startX = params.x; startY = params.y
+                    moved = false; longFired = false
+                    if (onLong != null) handler.postDelayed(longRunnable, 700)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (!moved && (abs(dx) > slop || abs(dy) > slop)) {
+                        moved = true
+                        handler.removeCallbacks(longRunnable)
+                    }
+                    if (moved) {
+                        params.x = startX + dx.toInt()
+                        params.y = startY + dy.toInt()
+                        bar?.let { runCatching { wm.updateViewLayout(it, params) } }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    handler.removeCallbacks(longRunnable)
+                    if (!moved && !longFired) onTap()
+                }
+                MotionEvent.ACTION_CANCEL -> handler.removeCallbacks(longRunnable)
+            }
+            true
+        }
+    }
+
+    private fun refreshPlayButton() {
+        playBtn?.kind =
+            if (state == RunState.RUNNING && !pauseFlag) CircleIconButton.Kind.PAUSE
+            else CircleIconButton.Kind.PLAY
+    }
+
+    // ------------------------------------------------------------------ pilih area
+    private fun pickArea(isCanvas: Boolean) {
+        if (state == RunState.RUNNING) {
+            toast("Jeda dulu sebelum mengubah area")
+            return
+        }
+        if (selector != null) return
+        val title = if (isCanvas) "Seret untuk menandai area CANVAS" else "Seret untuk menandai area PALET WARNA"
+        val accent = if (isCanvas) 0xFF2D7FF9.toInt() else 0xFFF97316.toInt()
+        val initial = if (isCanvas) Session.canvas else Session.palette
+        val grid = if (isCanvas) Session.size else 0
+
+        val view = AreaSelectorView(this, title, accent, initial, grid) { result ->
+            hideSelector()
+            if (result != null) {
+                if (isCanvas) Session.canvas = RectF(result) else Session.palette = RectF(result)
+                Session.save(this)
+                canvasBtn?.marked = Session.canvas != null
+                paletteBtn?.marked = Session.palette != null
+                // Area berubah: titik lanjut tidak berlaku lagi.
+                if (state == RunState.PAUSED) resetRun()
+            }
+            bar?.visibility = View.VISIBLE
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        bar?.visibility = View.GONE
+        wm.addView(view, params)
+        selector = view
+    }
+
+    private fun hideSelector() {
+        selector?.let { runCatching { wm.removeView(it) } }
+        selector = null
+    }
+
+    // ------------------------------------------------------------------ kontrol menggambar
+    private fun onPlayTapped() {
+        when (state) {
+            RunState.IDLE -> startDrawing()
+            RunState.RUNNING -> {
+                pauseFlag = !pauseFlag
+                refreshPlayButton()
+            }
+            RunState.PAUSED -> {
+                pauseFlag = false
+                refreshPlayButton()
+            }
+        }
+    }
+
+    private fun resetRun() {
+        job?.cancel()
+        job = null
+        state = RunState.IDLE
+        pauseFlag = false
+        resumeIndex = 0
+        playBtn?.progress = 0f
+        refreshPlayButton()
+    }
+
+    private fun stopAndClose() {
+        resetRun()
+        hideSelector()
+        hideFloating()
+        toast("Bar ditutup. Tekan Mulai di aplikasi untuk membukanya lagi.")
+    }
+
+    private fun startDrawing() {
+        val indices = Session.indices
+        val canvas = Session.canvas
+        val palette = Session.palette
+        if (indices == null) {
+            toast("Buka aplikasi dan pilih gambar dulu")
+            return
+        }
+        if (canvas == null) {
+            toast("Tandai area CANVAS dulu (ikon kotak)")
+            return
+        }
+        if (palette == null) {
+            toast("Tandai area PALET dulu (ikon palet)")
+            return
+        }
+        val cMin = Vec(canvas.left.toDouble(), canvas.top.toDouble())
+        val cMax = Vec(canvas.right.toDouble(), canvas.bottom.toDouble())
+        val pMin = Vec(palette.left.toDouble(), palette.top.toDouble())
+        val pMax = Vec(palette.right.toDouble(), palette.bottom.toDouble())
+
+        queue = Planner.generateQueue(indices, Session.size, Session.level, cMin, cMax, pMin, pMax)
+        dragCoords = Planner.dragCoordinates(pMin, pMax)
+        resumeIndex = 0
+        pauseFlag = false
+        state = RunState.RUNNING
+        refreshPlayButton()
+        toast("Mulai dalam ${"%.1f".format(Session.startDelaySeconds)} dtk. Pindah ke game!")
+
+        job = scope.launch {
+            try {
+                delay((Session.startDelaySeconds * 1000).toLong())
+                execute()
+                toast("Selesai menggambar")
+                resetRun()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("Berhenti: ${e.message}")
+                resetRun()
+            }
+        }
+    }
+
+    private suspend fun execute() {
+        val q = queue
+        val drag = dragCoords ?: return
+        val total = q.size
+        val delayMs = Session.speedSeconds * 1000.0
+        var i = 0
+        while (i < total) {
+            if (pauseFlag) {
+                state = RunState.PAUSED
+                resumeIndex = i
+                refreshPlayButton()
+                while (pauseFlag) delay(50)
+                state = RunState.RUNNING
+                refreshPlayButton()
+                resync(q, i, drag, delayMs)
+            }
+            val item = q[i]
+            when (item.type) {
+                WorkType.DRAG_UP -> dupixelDrag(drag.upStart, drag.upEnd)
+                WorkType.DRAG_DOWN -> dupixelDrag(drag.downStart, drag.downEnd)
+                WorkType.CLICK_COLOR -> {
+                    tap(item.x.toFloat(), item.y.toFloat(), 25)
+                    delay(max(40.0, delayMs * 0.7).toLong())
+                }
+                WorkType.CLICK_PIXEL -> {
+                    tap(item.x.toFloat(), item.y.toFloat(), 15)
+                    delay(delayMs.toLong())
+                }
+                WorkType.WAIT -> delay(delayMs.toLong())
+            }
+            i++
+            resumeIndex = i
+            playBtn?.progress = i.toFloat() / total
+        }
+    }
+
+    /** Pulihkan keadaan game setelah jeda: gulung palet lagi + pilih ulang warna terakhir. */
+    private suspend fun resync(q: List<WorkItem>, upto: Int, drag: DragCoordinates, delayMs: Double) {
+        var sawDown = false
+        var last: WorkItem? = null
+        for (k in 0 until upto) {
+            when (q[k].type) {
+                WorkType.DRAG_DOWN -> sawDown = true
+                WorkType.CLICK_COLOR -> last = q[k]
+                else -> {}
+            }
+        }
+        dupixelDrag(drag.upStart, drag.upEnd)
+        if (sawDown) dupixelDrag(drag.downStart, drag.downEnd)
+        last?.let {
+            tap(it.x.toFloat(), it.y.toFloat(), 25)
+            delay(max(40.0, delayMs * 0.7).toLong())
+        }
+    }
+
+    /** Seret 3 kali lalu tunggu 1,5 dtk agar palet berhenti bergulir. */
+    private suspend fun dupixelDrag(start: Vec, end: Vec) {
+        repeat(3) {
+            swipe(start.x.toFloat(), start.y.toFloat(), end.x.toFloat(), end.y.toFloat(), 320)
+            delay(40)
+        }
+        delay(1500)
+    }
+
+    // ------------------------------------------------------------------ gesture
+    private fun clampX(x: Float) = x.coerceIn(0f, (resources.displayMetrics.widthPixels - 1).toFloat())
+    private fun clampY(y: Float) = y.coerceIn(0f, (resources.displayMetrics.heightPixels - 1).toFloat())
+
+    private suspend fun tap(x: Float, y: Float, holdMs: Long) {
+        val path = Path().apply { moveTo(clampX(x), clampY(y)) }
+        dispatchReliably(path, holdMs)
+    }
+
+    private suspend fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long) {
+        val path = Path().apply {
+            moveTo(clampX(x1), clampY(y1))
+            lineTo(clampX(x2), clampY(y2))
+        }
+        dispatchReliably(path, durationMs)
+    }
+
+    private suspend fun dispatchReliably(path: Path, durationMs: Long) {
+        repeat(6) { attempt ->
+            if (dispatch(path, durationMs)) return
+            delay(30L * (attempt + 1))
+        }
+    }
+
+    private suspend fun dispatch(path: Path, durationMs: Long): Boolean =
+        suspendCancellableCoroutine { cont ->
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, max(1L, durationMs)))
+                .build()
+            val callback = object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) {
+                    if (cont.isActive) cont.resume(true)
+                }
+
+                override fun onCancelled(g: GestureDescription?) {
+                    if (cont.isActive) cont.resume(false)
+                }
+            }
+            val accepted = dispatchGesture(gesture, callback, null)
+            if (!accepted && cont.isActive) cont.resume(false)
+        }
+}
