@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sliderDragHold: Slider
     private lateinit var sliderDragSettle: Slider
     private lateinit var swEaseOut: MaterialSwitch
+    private lateinit var swExtendedTest: MaterialSwitch
     private lateinit var spSampling: Spinner
     private lateinit var spCrop: Spinner
     private lateinit var rowDither: View
@@ -104,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         sliderDragHold = findViewById(R.id.sliderDragHold)
         sliderDragSettle = findViewById(R.id.sliderDragSettle)
         swEaseOut = findViewById(R.id.swEaseOut)
+        swExtendedTest = findViewById(R.id.swExtendedTest)
         spSampling = findViewById(R.id.spSampling)
         spCrop = findViewById(R.id.spCrop)
         rowDither = findViewById(R.id.rowDither)
@@ -168,6 +170,7 @@ class MainActivity : AppCompatActivity() {
         sliderDragHold.value = Session.extendedDragHoldMs.toFloat()
         sliderDragSettle.value = Session.extendedDragSettleMs.toFloat()
         swEaseOut.isChecked = Session.extendedEaseOut
+        swExtendedTest.isChecked = Session.extendedTestMode
         spSampling.setSelection(Session.sampling.ordinal)
         spCrop.setSelection(Session.cropMode.ordinal)
         swAutoResize.isChecked = Session.autoResize
@@ -249,6 +252,10 @@ class MainActivity : AppCompatActivity() {
         swEaseOut.setOnCheckedChangeListener { _, checked ->
             if (binding) return@setOnCheckedChangeListener
             Session.extendedEaseOut = checked; changed()
+        }
+        swExtendedTest.setOnCheckedChangeListener { _, checked ->
+            if (binding) return@setOnCheckedChangeListener
+            Session.extendedTestMode = checked; Session.save(this)
         }
         sliderDither.addOnChangeListener { _, value, _ ->
             if (binding) return@addOnChangeListener
@@ -336,14 +343,19 @@ class MainActivity : AppCompatActivity() {
             tileColors.text = "${q.usedCount} / $colorLimit"
             tilePixels.text = q.pixelCount.toString()
             val estimate = if (Session.paletteMode == PaletteMode.EXTENDED256) {
-                Session.palette?.let {
+                runCatching {
+                    val p = Session.palette ?: return@runCatching 0.0
+                    val w = Session.paletteWork ?: return@runCatching 0.0
+                    val c = ExtendedCalibration.derive(p, w, Session.frameOriginX.toDouble(),
+                        Session.frameOriginY.toDouble(), Session.framePitchX.toDouble(), Session.framePitchY.toDouble(),
+                        Session.calibrationScreenWidth, Session.calibrationScreenHeight)
                     ExtendedPlanner.estimateSeconds(
-                        q.indices, Session.speedSeconds, ExtendedCalibration.derive(it),
+                        q.indices, Session.speedSeconds, c,
                         Session.extendedMoveSettleMs, Session.extendedClickHoldMs, Session.extendedAfterReleaseMs,
                         Session.extendedDragHoldMs, Session.extendedDragSettleMs,
-                        Session.extendedDragDurationMs, Session.extendedScrollDelayMs
+                        Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedTestMode
                     )
-                } ?: 0.0
+                }.getOrDefault(0.0)
             } else Planner.estimateSeconds(q.indices, Session.speedSeconds)
             tileTime.text = "~" + formatDuration(estimate)
         }

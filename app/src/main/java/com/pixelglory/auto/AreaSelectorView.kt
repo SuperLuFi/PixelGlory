@@ -24,7 +24,8 @@ class AreaSelectorView(
     private val accent: Int,
     initial: RectF?,
     private val gridCount: Int,
-    private val onResult: (RectF?) -> Unit
+    private val onResult: (RectF?) -> Unit,
+    private val statusText: ((RectF?) -> String)? = null
 ) : View(ctx) {
 
     private val d = resources.displayMetrics.density
@@ -96,6 +97,9 @@ class AreaSelectorView(
         }
 
         c.drawText(title, w / 2f, 56f * d, text)
+        statusText?.invoke(rect)?.takeIf { it.isNotBlank() }?.let {
+            c.drawText(it, w / 2f, 82f * d, text)
+        }
 
         val cc = cancelCenter()
         btnPaint.color = 0xFFE11D48.toInt()

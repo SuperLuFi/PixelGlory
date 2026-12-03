@@ -36,6 +36,15 @@ object Session {
     // Area layar (piksel fisik). null = belum diatur.
     @Volatile var canvas: RectF? = null
     @Volatile var palette: RectF? = null
+    @Volatile var paletteWork: RectF? = null
+    @Volatile var frameOriginX: Float = 0f
+    @Volatile var frameOriginY: Float = 0f
+    @Volatile var framePitchX: Float = 0f
+    @Volatile var framePitchY: Float = 0f
+    @Volatile var calibrationScreenWidth: Int = 0
+    @Volatile var calibrationScreenHeight: Int = 0
+    @Volatile var overlayFolded: Boolean = false
+    @Volatile var extendedTestMode: Boolean = false
 
     private const val PREFS = "pixelglory"
 
@@ -63,6 +72,15 @@ object Session {
         lastImageUri = p.getString("lastImageUri", "") ?: ""
         canvas = readRect(p, "canvas")
         palette = readRect(p, "palette")
+        paletteWork = readRect(p, "paletteWork")
+        frameOriginX = p.getFloat("frameOriginX", 0f)
+        frameOriginY = p.getFloat("frameOriginY", 0f)
+        framePitchX = p.getFloat("framePitchX", 0f)
+        framePitchY = p.getFloat("framePitchY", 0f)
+        calibrationScreenWidth = p.getInt("calibrationScreenWidth", 0)
+        calibrationScreenHeight = p.getInt("calibrationScreenHeight", 0)
+        overlayFolded = p.getBoolean("overlayFolded", false)
+        extendedTestMode = p.getBoolean("extendedTestMode", false)
     }
 
     fun save(ctx: Context) {
@@ -89,6 +107,15 @@ object Session {
             putString("lastImageUri", lastImageUri)
             writeRect(this, "canvas", canvas)
             writeRect(this, "palette", palette)
+            writeRect(this, "paletteWork", paletteWork)
+            putFloat("frameOriginX", frameOriginX)
+            putFloat("frameOriginY", frameOriginY)
+            putFloat("framePitchX", framePitchX)
+            putFloat("framePitchY", framePitchY)
+            putInt("calibrationScreenWidth", calibrationScreenWidth)
+            putInt("calibrationScreenHeight", calibrationScreenHeight)
+            putBoolean("overlayFolded", overlayFolded)
+            putBoolean("extendedTestMode", extendedTestMode)
         }.apply()
     }
 

@@ -10,7 +10,7 @@ import kotlin.math.min
 
 /** Tombol bulat bergambar untuk bar melayang: play, pause, stop, canvas, palet. */
 class CircleIconButton(ctx: Context, kind: Kind) : View(ctx) {
-    enum class Kind { PLAY, PAUSE, STOP, CANVAS, PALETTE }
+    enum class Kind { PLAY, PAUSE, STOP, CANVAS, PALETTE, FRAME, WORK, FOLD, UNFOLD }
 
     var kind: Kind = kind
         set(v) { field = v; invalidate() }
@@ -43,6 +43,9 @@ class CircleIconButton(ctx: Context, kind: Kind) : View(ctx) {
         Kind.STOP -> 0xFFEF4444.toInt()
         Kind.CANVAS -> 0xFF2D7FF9.toInt()
         Kind.PALETTE -> 0xFFF97316.toInt()
+        Kind.FRAME -> 0xFF14B8A6.toInt()
+        Kind.WORK -> 0xFF0EA5E9.toInt()
+        Kind.FOLD, Kind.UNFOLD -> 0xFF64748B.toInt()
     }
 
     override fun onDraw(c: Canvas) {
@@ -80,6 +83,18 @@ class CircleIconButton(ctx: Context, kind: Kind) : View(ctx) {
                 c.drawRoundRect(cx - s, cy - s, cx + s, cy + s, 2f * d, 2f * d, line)
                 c.drawLine(cx, cy - s, cx, cy + s, line)
                 c.drawLine(cx - s, cy, cx + s, cy, line)
+            }
+            Kind.FRAME, Kind.WORK, Kind.FOLD, Kind.UNFOLD -> {
+                when (kind) {
+                    Kind.FRAME -> {
+                        c.drawRoundRect(RectF(cx-r*.42f,cy-r*.42f,cx+r*.42f,cy+r*.42f),3f*d,3f*d,line)
+                        c.drawText("256", cx, cy+r*.12f, fill.apply { textSize = 9f*d; textAlign = Paint.Align.CENTER })
+                    }
+                    Kind.WORK -> c.drawRoundRect(RectF(cx-r*.42f,cy-r*.30f,cx+r*.42f,cy+r*.30f),3f*d,3f*d,line)
+                    Kind.FOLD -> { c.drawLine(cx-r*.38f,cy-r*.22f,cx+r*.38f,cy-r*.22f,line); c.drawLine(cx-r*.38f,cy+r*.22f,cx+r*.38f,cy+r*.22f,line); c.drawLine(cx,cy-r*.22f,cx,cy+r*.22f,line) }
+                    Kind.UNFOLD -> { c.drawLine(cx-r*.38f,cy-r*.22f,cx+r*.38f,cy-r*.22f,line); c.drawLine(cx-r*.38f,cy+r*.22f,cx+r*.38f,cy+r*.22f,line); c.drawLine(cx-r*.25f,cy-r*.22f,cx-r*.25f,cy+r*.22f,line); c.drawLine(cx+r*.25f,cy-r*.22f,cx+r*.25f,cy+r*.22f,line) }
+                    else -> Unit
+                }
             }
             Kind.PALETTE -> {
                 c.drawOval(RectF(cx - r * 0.5f, cy - r * 0.4f, cx + r * 0.5f, cy + r * 0.4f), fill)

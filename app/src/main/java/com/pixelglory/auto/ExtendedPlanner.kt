@@ -2,9 +2,8 @@ package com.pixelglory.auto
 
 import android.graphics.RectF
 import kotlin.math.abs
-import kotlin.math.floor
+import kotlin.math.ceil
 import kotlin.math.max
-import kotlin.math.min
 
 data class ExtendedCalibration(
     val pitchX: Double, val pitchY: Double,
@@ -12,23 +11,25 @@ data class ExtendedCalibration(
     val dragX: Double, val dragY: Double,
     val pageDistance: Double,
     val topY: Double, val bottomY: Double,
-    val palette: RectF
+    val palette: RectF,
+    val workArea: RectF,
+    val rowsPerPage: Int,
+    val screenWidth: Int,
+    val screenHeight: Int
 ) {
     companion object {
-        fun derive(rect: RectF): ExtendedCalibration {
-            val width = rect.width().toDouble()
-            val height = rect.height().toDouble()
-            require(width > 20 && height > 20) { "Area palet terlalu kecil untuk Extended256." }
-            val radius = (width - 10.0) / 8.0
-            val px = 1.5 * radius
-            val py = kotlin.math.sqrt(3.0) * radius
-            val ox = rect.left + radius + 7.0
-            val oy = rect.top + radius + 1.0
-            return ExtendedCalibration(
-                px, py, ox, oy,
-                rect.centerX().toDouble(), rect.bottom - radius / 2.0,
-                7.0 * py, rect.top + 8.0, rect.bottom - 8.0, RectF(rect)
-            )
+        fun derive(rect: RectF, work: RectF, originX: Double, originY: Double,
+                   pitchX: Double, pitchY: Double, screenWidth: Int, screenHeight: Int): ExtendedCalibration {
+            require(rect.width() > 20 && rect.height() > 20) { "Kerangka palet terlalu kecil." }
+            require(work.width() > 20 && work.height() > 20) { "Area kerja palet terlalu kecil." }
+            require(pitchX > 2 && pitchY > 2) { "Pitch kerangka palet tidak valid." }
+            require(kotlin.math.abs(pitchY / pitchX - 1.174) < 0.08) { "Rasio kerangka harus pitchY = 1,174 × pitchX." }
+            val n = ExtendedPlanner.countCompleteRows(work, originY, pitchY)
+            require(n >= 2) { "Area kerja hanya memuat $n baris utuh. Minimal 2 baris." }
+            return ExtendedCalibration(pitchX, pitchY, originX, originY,
+                work.centerX().toDouble(), work.centerY().toDouble(),
+                n * pitchY, work.top + 8.0, work.bottom - 8.0,
+                RectF(rect), RectF(work), n, screenWidth, screenHeight)
         }
     }
 }
@@ -44,85 +45,95 @@ data class ExtendedAction(
 
 object ExtendedPlanner {
     private val split = ExtendedPalette.SPLIT
-
     data class GridPos(val page: Int, val column: Int, val row: Int, val x: Double, val y: Double, val isSplit: Boolean)
 
-    fun indexToGridPosition(index: Int, c: ExtendedCalibration): GridPos {
-        require(index in 0..255) { "Indeks warna Extended256 di luar 0..255." }
-        val counts = if (index < 245) intArrayOf(7,7,7,7,7) else intArrayOf(3,2,2,2,2)
-        val page: Int
-        var local: Int
-        if (index < 245) { page = index / 35; local = index % 35 }
-        else { page = 7; local = index - 245 }
-        var col = 0
-        for (n in counts) {
-            if (local < n) break
-            local -= n
-            col++
+    fun countCompleteRows(work: RectF, originY: Double, pitchY: Double): Int {
+        var count = 0
+        val margin = pitchY * 0.25
+        // A row is complete only if all five staggered columns' tap footprints fit.
+        for (row in 0 until 52) {
+            val offsets = doubleArrayOf(0.0, 0.5, 0.0, 0.5, 0.0)
+            val fits = offsets.all { offset ->
+                val center = originY + (row + offset) * pitchY
+                center - margin >= work.top && center + margin <= work.bottom
+            }
+            if (fits) count++ else break
         }
-        require(col < 5) { "Indeks tidak cocok dengan layout Extended256." }
-        val row = local + 1
-        val x = c.originX + col * c.pitchX
-        var y = c.originY + (row - 1) * c.pitchY
-        if (col == 1 || col == 3) y += c.pitchY / 2.0
-        return GridPos(page, col + 1, row, x, y, index in split)
+        return count
     }
 
-    fun drawingPositionForIndex(index: Int, c: ExtendedCalibration): GridPos {
-        val p = indexToGridPosition(index, c)
-        return if (p.isSplit && p.page < 7) p.copy(page = p.page + 1, y = c.originY - 0.25 * c.pitchY) else p
+    private fun rowColumn(index: Int): Pair<Int, Int> {
+        require(index in 0..255) { "Indeks warna Extended256 di luar 0..255." }
+        if (index < 245) {
+            val local = index % 35
+            return local / 7 to ((index / 35) * 7 + local % 7)
+        }
+        val tail = index - 245
+        val counts = intArrayOf(3, 2, 2, 2, 2)
+        var p = tail
+        for (col in counts.indices) {
+            if (p < counts[col]) return col to (49 + p)
+            p -= counts[col]
+        }
+        error("Indeks warna Extended256 tidak valid.")
+    }
+
+    fun indexToGridPosition(index: Int, c: ExtendedCalibration, page: Int = 0): GridPos {
+        val (col, row) = rowColumn(index)
+        val scrollRows = minOf(page * c.rowsPerPage, 49)
+        val x = c.originX + col * c.pitchX
+        var y = c.originY + row * c.pitchY - scrollRows * c.pitchY
+        if (col == 1 || col == 3) y += c.pitchY / 2.0
+        return GridPos(page, col + 1, row, x, y, index in split)
     }
 
     fun groupPixelsByPage(indices: IntArray, c: ExtendedCalibration): Map<Int, List<Int>> {
         val groups = sortedMapOf<Int, MutableList<Int>>()
         indices.forEachIndexed { pixel, color ->
             if (color >= 0) {
-                val pos = indexToGridPosition(color, c)
-                val page = if (pos.isSplit && pos.page < 7) pos.page + 1 else pos.page
+                val (_, row) = rowColumn(color)
+                val page = row / c.rowsPerPage
                 groups.getOrPut(page) { mutableListOf() }.add(pixel)
             }
         }
         return groups
     }
 
-    private fun orderedRoute(groups: Map<Int, List<Int>>): List<Pair<String, Int>> {
-        val route = mutableListOf("RESET_TOP" to 0, "PAGE" to 0)
+    private fun route(groups: Map<Int, List<Int>>): List<Pair<String, Int>> {
+        val pages = groups.keys.sorted()
+        val out = mutableListOf("RESET_TOP" to 0)
         var current = 0
-        for (page in groups.keys.filter { it <= 3 }.sorted()) {
-            if (page != current) { route += "PAGE" to page; current = page }
+        for (page in pages) {
+            if (page != current) out += "PAGE" to page
+            current = page
         }
-        val high = groups.keys.filter { it >= 4 }.sortedDescending()
-        if (high.isNotEmpty()) {
-            route += "RESET_BOTTOM" to 7
-            current = 7
-            route += "PAGE" to 7
-            for (page in high) {
-                if (page != current) { route += "PAGE" to page; current = page }
-            }
-        }
-        return route
+        return out
     }
 
     fun generateQueue(indices: IntArray, size: Int, canvas: RectF, c: ExtendedCalibration): List<ExtendedAction> {
         val groups = groupPixelsByPage(indices, c)
         val out = mutableListOf<ExtendedAction>()
-        for ((kind, page) in orderedRoute(groups)) {
+        for ((kind, page) in route(groups)) {
             out += ExtendedAction(kind, page)
-            if (kind.startsWith("RESET_")) continue
+            if (kind == "RESET_TOP") continue
             val byColor = sortedMapOf<Int, MutableList<Int>>()
             for (pixel in groups[page].orEmpty()) {
                 val color = indices[pixel]
                 byColor.getOrPut(color) { mutableListOf() }.add(pixel)
             }
             for ((color, pixels) in byColor) {
-                val pos = drawingPositionForIndex(color, c)
+                val pos = indexToGridPosition(color, c, page)
+                require(pos.x >= c.workArea.left + 8 && pos.x <= c.workArea.right - 8 &&
+                    pos.y >= c.workArea.top + 8 && pos.y <= c.workArea.bottom - 8) {
+                    "Warna $color berada di luar area kerja palet. Periksa kalibrasi."
+                }
                 out += ExtendedAction("COLOR", page, pos.x.toFloat(), pos.y.toFloat(), color)
                 for (pixel in pixels) {
-                    val stepX = (canvas.width() / size).toFloat().toDouble()
-                    val stepY = (canvas.height() / size).toFloat().toDouble()
-                    val x = canvas.left + stepX * (pixel % size) + stepX * 0.5
-                    val y = canvas.top + stepY * (pixel / size) + stepY * 0.5
-                    out += ExtendedAction("PIXEL", page, x.toFloat(), y.toFloat(), color, pixel)
+                    val sx = canvas.width() / size
+                    val sy = canvas.height() / size
+                    val x = canvas.left + sx * (pixel % size) + sx * .5f
+                    val y = canvas.top + sy * (pixel / size) + sy * .5f
+                    out += ExtendedAction("PIXEL", page, x, y, color, pixel)
                 }
             }
         }
@@ -130,28 +141,25 @@ object ExtendedPlanner {
     }
 
     fun estimateSeconds(indices: IntArray, speed: Double, c: ExtendedCalibration,
-                        moveSettle: Long = 20, clickHold: Long = 45, afterRelease: Long = 45,
-                        holdDrag: Long = 350, settleDrag: Long = 1500, dragDuration: Long = 900,
-                        scrollDelay: Long = 600): Double {
+        moveSettle: Long = 20, clickHold: Long = 45, afterRelease: Long = 45,
+        holdDrag: Long = 350, settleDrag: Long = 1500, dragDuration: Long = 900,
+        scrollDelay: Long = 600, testMode: Boolean = false): Double {
         val painted = indices.count { it >= 0 }
         if (painted == 0) return 0.0
         val groups = groupPixelsByPage(indices, c)
         val colors = indices.filter { it >= 0 }.toSet().size
-        val route = orderedRoute(groups)
-        var current = 0
-        var moves = 0
-        var resets = 0
-        for ((kind, page) in route) {
-            when (kind) {
-                "RESET_TOP" -> { resets++; current = 0 }
-                "RESET_BOTTOM" -> { resets++; current = 7 }
-                "PAGE" -> { if (page != current) moves += abs(page-current); current = page }
-            }
+        var pageMoves = 0
+        var currentPage = 0
+        for (page in groups.keys.sorted()) {
+            pageMoves += (page - currentPage).coerceAtLeast(0)
+            currentPage = page
         }
+        val moves = pageMoves * 2
         val clickCycle = (moveSettle + clickHold + afterRelease) / 1000.0
-        val pageTime = moves * 2.0 * (dragDuration/1000.0 + holdDrag/1000.0 + settleDrag/1000.0 + scrollDelay/1000.0)
-        val resetTime = resets * (3 * 0.32 + 1.5)
-        return resetTime + pageTime + colors * (2 * clickCycle + max(0.04, speed*0.7)) +
-            painted * (2 * clickCycle + speed)
+        val pageTime = moves * (dragDuration / 1000.0 + holdDrag / 1000.0 + settleDrag / 1000.0 + scrollDelay / 1000.0)
+        val resetSwipes = ceil((49.0 * c.pitchY) / (c.workArea.height().toDouble() - 50.0).coerceAtLeast(1.0))
+        val resetTime = (resetSwipes * 0.32 + max(0.0, resetSwipes - 1.0) * 0.04 + 1.5)
+        return resetTime + pageTime + colors * (2 * clickCycle + max(.04, speed * .7)) +
+            if (testMode) 0.0 else painted * (2 * clickCycle + speed)
     }
 }
