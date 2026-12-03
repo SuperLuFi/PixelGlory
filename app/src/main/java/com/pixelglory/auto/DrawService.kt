@@ -389,7 +389,7 @@ class DrawService : AccessibilityService() {
                 throw e
             } catch (e: Exception) {
                 Log.e("DrawService", "Drawing stopped by an exception", e)
-                val detail = generateSequence(e) { it.cause }
+                val detail = generateSequence<Throwable>(e) { it.cause }
                     .joinToString(" <- ") { cause ->
                         "${cause.javaClass.simpleName}: ${cause.message ?: "(tanpa pesan)"}"
                     }
