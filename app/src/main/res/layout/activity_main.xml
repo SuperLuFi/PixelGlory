@@ -200,20 +200,19 @@
                         </LinearLayout>
 
                         <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnDetectPalette"
+                            android:id="@+id/btnDetectScreen"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Deteksi palet dari screenshot" />
+                            android:text="Upload screenshot layar game" />
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnDetectCanvas"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                        <TextView
+                            android:id="@+id/tvDetect"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="Deteksi batas grid canvas (preview)" />
+                            android:gravity="center" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -486,6 +485,7 @@
                         </com.google.android.material.button.MaterialButtonToggleGroup>
 
                         <TextView
+                            android:id="@+id/lblLevel"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
@@ -625,7 +625,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingMultiplier="1.15"
-                            android:text="1. Pilih gambar, lalu atur ukuran dan warna.\n2. Tekan Mulai, buka game, tandai area canvas (ikon kotak) dan palet (ikon palet).\n3. Tekan play di bar melayang.\n\nUntuk gambar baru: tekan Hentikan, lalu Reset gambar atau Pilih gambar. Di bar melayang ada tombol stop merah untuk menghentikan dan mengulang dari awal."
+                            android:text="1. Di game, buka layar gambar (palet paling atas, zoom 100%) lalu screenshot.\n2. Upload screenshot itu, cek hasilnya, tekan Simpan.\n3. Pilih gambar, tekan Mulai, buka game, tekan play di bar.\n\nTekan lama play untuk menutup bar."
                             android:textColor="@color/pg_text_dim"
                             android:textSize="13sp" />
                     </LinearLayout>

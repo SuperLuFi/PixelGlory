@@ -102,11 +102,9 @@ object ExtendedPlanner {
     private fun route(groups: Map<Int, List<Int>>): List<Pair<String, Int>> {
         val pages = groups.keys.sorted()
         val out = mutableListOf("RESET_TOP" to 0)
-        var current = 0
-        for (page in pages) {
-            if (page != current) out += "PAGE" to page
-            current = page
-        }
+        // Setiap halaman berisi warna wajib punya aksi PAGE, termasuk halaman 0
+        // (tanpa geseran), karena warna dan pikselnya diantrekan lewat aksi ini.
+        for (page in pages) out += "PAGE" to page
         return out
     }
 

@@ -31,7 +31,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * Service aksesibilitas: menampilkan bar melayang berisi 4 tombol (play/pause, stop, canvas, palet)
+ * Service aksesibilitas: menampilkan bar melayang berisi 2 tombol (play/pause, stop)
  * dan menjalankan antrean tap/seret lewat dispatchGesture().
  */
 class DrawService : AccessibilityService() {
@@ -50,14 +50,7 @@ class DrawService : AccessibilityService() {
     private var bar: LinearLayout? = null
     private var barParams: WindowManager.LayoutParams? = null
     private var playBtn: CircleIconButton? = null
-    private var canvasBtn: CircleIconButton? = null
-    private var paletteBtn: CircleIconButton? = null
     private var stopBtn: CircleIconButton? = null
-    private var frameBtn: CircleIconButton? = null
-    private var workBtn: CircleIconButton? = null
-    private var foldBtn: CircleIconButton? = null
-    private var frameSelector: PaletteFrameView? = null
-    private var selector: AreaSelectorView? = null
 
     private var state = RunState.IDLE
     private var pauseFlag = false
@@ -108,8 +101,6 @@ class DrawService : AccessibilityService() {
     private fun shutdown() {
         instance = null
         job?.cancel()
-        hideSelector()
-        hideFrameSelector()
         hideFloating()
         scope.cancel()
     }
@@ -138,107 +129,24 @@ class DrawService : AccessibilityService() {
         }
         val play = CircleIconButton(this, CircleIconButton.Kind.PLAY)
         val stop = CircleIconButton(this, CircleIconButton.Kind.STOP)
-        val canvas = CircleIconButton(this, CircleIconButton.Kind.CANVAS)
-        val frame = CircleIconButton(this, CircleIconButton.Kind.FRAME)
-        val work = CircleIconButton(this, CircleIconButton.Kind.WORK)
-        val palette = CircleIconButton(this, CircleIconButton.Kind.PALETTE)
-        val fold = CircleIconButton(this, CircleIconButton.Kind.FOLD)
-        val unfold = CircleIconButton(this, CircleIconButton.Kind.UNFOLD)
+        for (b in listOf(play, stop)) {
+            container.addView(b, LinearLayout.LayoutParams(size, size).apply { setMargins(0, gap / 2, 0, gap / 2) })
+        }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x=(8*d).toInt(); y=(120*d).toInt() }
-        fun add(v: CircleIconButton) {
-            container.addView(v, LinearLayout.LayoutParams(size,size).apply { setMargins(0,gap/2,0,gap/2) })
-            attachDragAndTap(v, params, onTap = {
-                when(v) {
-                    play -> onPlayTapped()
-                    stop -> onStopTapped()
-                    canvas -> pickArea(true)
-                    frame -> pickPaletteFrame()
-                    work -> pickPaletteWork()
-                    palette -> pickArea(false)
-                    fold -> setFolded(true)
-                    unfold -> setFolded(false)
-                }
-            }, onLong = if (v == play) ({ stopAndClose() }) else null)
-        }
-        listOf(play,stop,canvas,palette,frame,work,fold).forEach(::add)
-        add(unfold)
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = (8 * d).toInt(); y = (120 * d).toInt() }
+        attachDragAndTap(play, params, onTap = { onPlayTapped() }, onLong = { stopAndClose() })
+        attachDragAndTap(stop, params, onTap = { onStopTapped() })
         wm.addView(container, params)
-        bar=container; barParams=params; playBtn=play; stopBtn=stop; canvasBtn=canvas
-        paletteBtn=palette; frameBtn=frame; workBtn=work; foldBtn=fold
-        canvas.marked=Session.canvas!=null
-        frame.marked=Session.framePitchX>0
-        work.marked=Session.paletteWork!=null
-        setFolded(Session.overlayFolded)
+        bar = container
+        barParams = params
+        playBtn = play
+        stopBtn = stop
         refreshPlayButton()
     }
-
-    private fun setFolded(folded: Boolean) {
-        Session.overlayFolded=folded; Session.save(this)
-        stopBtn?.visibility=if(folded) View.GONE else View.VISIBLE
-        canvasBtn?.visibility=if(folded) View.GONE else View.VISIBLE
-        paletteBtn?.visibility=if(folded) View.GONE else View.VISIBLE
-        frameBtn?.visibility=if(folded) View.GONE else View.VISIBLE
-        workBtn?.visibility=if(folded) View.GONE else View.VISIBLE
-        foldBtn?.visibility=if(folded) View.GONE else View.VISIBLE
-        // Unfold button is the last child in the full layout.
-        bar?.let { if(it.childCount>7) it.getChildAt(7).visibility=if(folded) View.VISIBLE else View.GONE }
-    }
-
-    private fun pickPaletteWork() {
-        val palette = Session.palette
-        if (palette == null) { toast("Atur area palet terlebih dahulu"); return }
-        pickCustomArea("AREA KERJA PALET (di atas Undo)", 0xFF0EA5E9.toInt(), Session.paletteWork) { r ->
-            Session.paletteWork = r
-            Session.save(this)
-            workBtn?.marked = r != null
-            if (state == RunState.PAUSED) resetRun()
-        }
-    }
-
-    private fun pickCustomArea(title: String, accent: Int, initial: RectF?, done: (RectF?) -> Unit) {
-        if (state == RunState.RUNNING || selector != null) { toast("Jeda dulu sebelum mengatur area"); return }
-        val view = AreaSelectorView(this,title,accent,initial,0,{ result ->
-            hideSelector()
-            if(result!=null) done(RectF(result))
-            bar?.visibility=View.VISIBLE
-        }, { r ->
-            val px=Session.framePitchX.toDouble(); val py=Session.framePitchY.toDouble()
-            if(r==null || px<=0 || py<=0) "Atur kerangka dulu untuk menghitung N"
-            else "Baris utuh N = ${ExtendedPlanner.countCompleteRows(r, Session.frameOriginY.toDouble(), py)}"
-        })
-        val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.START; if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
-        bar?.visibility=View.GONE; wm.addView(view,params); selector=view
-    }
-
-    private fun pickPaletteFrame() {
-        if (state == RunState.RUNNING || frameSelector != null) { toast("Jeda dulu sebelum kalibrasi"); return }
-        val p=Session.palette ?: run { pickArea(false); toast("Tandai area palet game, lalu tekan tombol kerangka lagi."); return }
-        val screen=physicalSize()
-        val px=if(Session.framePitchX>0) Session.framePitchX else p.width()/5.26f
-        val ox=if(Session.framePitchX>0) Session.frameOriginX else p.left+p.width()*.12f
-        val oy=if(Session.framePitchX>0) Session.frameOriginY else p.top+p.height()*.12f
-        val view=PaletteFrameView(this,ox,oy,px,{ x,y,pitchX,pitchY ->
-            Session.frameOriginX=x; Session.frameOriginY=y; Session.framePitchX=pitchX; Session.framePitchY=pitchY
-            Session.calibrationScreenWidth=screen.x; Session.calibrationScreenHeight=screen.y
-            Session.save(this); hideFrameSelector(); frameBtn?.marked=true
-            if (state == RunState.PAUSED) resetRun()
-            toast("Kerangka tersimpan. Atur area kerja palet.")
-        }, { hideFrameSelector() })
-        val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.START; if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
-        bar?.visibility=View.GONE; wm.addView(view,params); frameSelector=view
-    }
-    private fun hideFrameSelector() { frameSelector?.let { runCatching { wm.removeView(it) } }; frameSelector=null; bar?.visibility=View.VISIBLE }
 
     private fun hideFloating() {
         bar?.let { runCatching { wm.removeView(it) } }
@@ -246,9 +154,6 @@ class DrawService : AccessibilityService() {
         barParams = null
         playBtn = null
         stopBtn = null
-        canvasBtn = null
-        paletteBtn = null
-        frameBtn = null; workBtn = null; foldBtn = null
     }
 
     /** Tap = aksi; geser = pindahkan bar; tekan lama (opsional) = aksi lain. */
@@ -320,60 +225,6 @@ class DrawService : AccessibilityService() {
             else CircleIconButton.Kind.PLAY
     }
 
-    // ------------------------------------------------------------------ pilih area
-    private fun pickArea(isCanvas: Boolean) {
-        if (state == RunState.RUNNING) {
-            toast("Jeda dulu sebelum mengubah area")
-            return
-        }
-        if (selector != null) return
-        val title = if (isCanvas) "Seret untuk menandai area CANVAS" else "Seret untuk menandai area PALET WARNA"
-        val accent = if (isCanvas) 0xFF2D7FF9.toInt() else 0xFFF97316.toInt()
-        val initial = if (isCanvas) Session.canvas else Session.palette
-        val grid = if (isCanvas) Session.size else 0
-
-        val view = AreaSelectorView(this, title, accent, initial, grid, onResult = { result ->
-            hideSelector()
-            if (result != null) {
-                if (isCanvas) Session.canvas = RectF(result) else {
-                    Session.palette = RectF(result)
-                    Session.paletteWork = null
-                    Session.framePitchX = 0f; Session.framePitchY = 0f
-                    Session.calibrationScreenWidth = 0; Session.calibrationScreenHeight = 0
-                }
-                Session.save(this)
-                canvasBtn?.marked = Session.canvas != null
-                frameBtn?.marked = Session.framePitchX > 0f
-                // Area berubah: titik lanjut tidak berlaku lagi.
-                if (state == RunState.PAUSED) resetRun()
-            }
-            bar?.visibility = View.VISIBLE
-        })
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            if (Build.VERSION.SDK_INT >= 28) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
-        bar?.visibility = View.GONE
-        wm.addView(view, params)
-        selector = view
-    }
-
-    private fun hideSelector() {
-        selector?.let { runCatching { wm.removeView(it) } }
-        selector = null
-    }
-
     // ------------------------------------------------------------------ kontrol menggambar
     private fun barOverlapsDrawingArea(): Boolean {
         val b=bar ?: return false
@@ -438,8 +289,6 @@ class DrawService : AccessibilityService() {
 
     private fun stopAndClose() {
         resetRun()
-        hideSelector()
-        hideFrameSelector()
         hideFloating()
         toast("Bar ditutup. Tekan Mulai di aplikasi untuk membukanya lagi.")
     }
@@ -453,11 +302,11 @@ class DrawService : AccessibilityService() {
             return
         }
         if (canvas == null) {
-            toast("Tandai area CANVAS dulu (ikon kotak)")
+            toast("Upload screenshot layar game dulu di aplikasi")
             return
         }
         if (palette == null) {
-            toast("Tandai area PALET dulu (ikon palet)")
+            toast("Upload screenshot layar game dulu di aplikasi")
             return
         }
         if (Session.paletteMode == PaletteMode.EXTENDED256 && barOverlapsDrawingArea()) {
@@ -466,12 +315,12 @@ class DrawService : AccessibilityService() {
         }
         runPaletteMode = Session.paletteMode
         if (runPaletteMode == PaletteMode.EXTENDED256) {
-            val work = Session.paletteWork ?: run { toast("Atur area kerja palet (tombol 5)"); return }
-            if (Session.framePitchX <= 0f || Session.framePitchY <= 0f) { toast("Kalibrasi kerangka palet belum diatur (tombol 4)"); return }
+            val work = Session.paletteWork ?: run { toast("Upload screenshot layar game dulu di aplikasi"); return }
+            if (Session.framePitchX <= 0f || Session.framePitchY <= 0f) { toast("Upload screenshot layar game dulu di aplikasi"); return }
             val dm = physicalSize()
             if (Session.calibrationScreenWidth != dm.x || Session.calibrationScreenHeight != dm.y) {
                 Session.framePitchX=0f; Session.paletteWork=null; Session.save(this)
-                toast("Resolusi/orientasi berubah. Kalibrasi Extended256 harus diulang.")
+                toast("Resolusi/orientasi berubah. Upload ulang screenshot layar game.")
                 return
             }
             val calibration = try {

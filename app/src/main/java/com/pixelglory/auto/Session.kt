@@ -10,9 +10,9 @@ import android.graphics.RectF
 object Session {
     // Hasil kuantisasi gambar saat ini (tidak disimpan ke disk).
     @Volatile var indices: IntArray? = null
-    @Volatile var size: Int = 32
+    @Volatile var size: Int = 64
     @Volatile var level: Int = 4
-    @Volatile var paletteMode: PaletteMode = PaletteMode.CLASSIC60
+    @Volatile var paletteMode: PaletteMode = PaletteMode.EXTENDED256
     @Volatile var matchingMetric: MatchingMetric = MatchingMetric.LAB
     @Volatile var colorBoost: Float = 0f
 
@@ -50,9 +50,9 @@ object Session {
 
     fun load(ctx: Context) {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        size = p.getInt("size", 32)
+        size = p.getInt("gridSize", 64)
         level = p.getInt("level", 4)
-        paletteMode = runCatching { PaletteMode.valueOf(p.getString("paletteMode", "CLASSIC60") ?: "CLASSIC60") }.getOrDefault(PaletteMode.CLASSIC60)
+        paletteMode = PaletteMode.EXTENDED256 // mode Classic 60 dikunci sementara
         matchingMetric = runCatching { MatchingMetric.valueOf(p.getString("matchingMetric", "LAB") ?: "LAB") }.getOrDefault(MatchingMetric.LAB)
         colorBoost = p.getFloat("colorBoost", 0f).coerceIn(0f, 100f)
         sampling = Sampling.values()[p.getInt("sampling", 0).coerceIn(0, 2)]
@@ -85,7 +85,7 @@ object Session {
 
     fun save(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
-            putInt("size", size)
+            putInt("gridSize", size)
             putInt("level", level)
             putString("paletteMode", paletteMode.name)
             putString("matchingMetric", matchingMetric.name)

@@ -87,11 +87,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val pickPaletteScreenshot = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) detectPaletteFromScreenshot(uri)
-    }
-    private val pickCanvasScreenshot = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) detectCanvasFromScreenshot(uri)
+    private val pickScreenshot = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) detectScreen(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -143,16 +140,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnPick).setOnClickListener {
             pickImage.launch(arrayOf("image/*"))
         }
-        findViewById<MaterialButton>(R.id.btnDetectPalette).setOnClickListener {
-            if (Session.paletteMode != PaletteMode.EXTENDED256) {
-                Toast.makeText(this, "Deteksi palet hanya untuk Extended256", Toast.LENGTH_SHORT).show()
-            } else pickPaletteScreenshot.launch(arrayOf("image/*"))
+        findViewById<MaterialButton>(R.id.btnDetectScreen).setOnClickListener {
+            pickScreenshot.launch(arrayOf("image/*"))
         }
-        findViewById<MaterialButton>(R.id.btnDetectCanvas).setOnClickListener {
-            if (Session.paletteMode != PaletteMode.EXTENDED256) {
-                Toast.makeText(this, "Deteksi canvas hanya untuk Extended256", Toast.LENGTH_SHORT).show()
-            } else pickCanvasScreenshot.launch(arrayOf("image/*"))
-        }
+        spPaletteMode.isEnabled = false // mode Classic 60 dikunci sementara
+        updateDetectStatus()
         findViewById<MaterialButton>(R.id.btnStart).setOnClickListener { startDrawing() }
         findViewById<MaterialButton>(R.id.btnStop).setOnClickListener { stopDrawing() }
         findViewById<MaterialButton>(R.id.btnReset).setOnClickListener { resetImage() }
@@ -167,9 +159,11 @@ class MainActivity : AppCompatActivity() {
         updateStatus()
     }
 
-    private fun detectPaletteFromScreenshot(uri: Uri) {
+    /** Satu screenshot: palet, area kerja, canvas, dan ukuran grid sekaligus. */
+    private fun detectScreen(uri: Uri) {
         lifecycleScope.launch {
-            val progress = MaterialAlertDialogBuilder(this@MainActivity).setMessage("Menganalisis screenshot palet…").setCancelable(false).create()
+            val progress = MaterialAlertDialogBuilder(this@MainActivity)
+                .setMessage("Menganalisis screenshot layar game…").setCancelable(false).create()
             progress.show()
             var decodedForDebug: Bitmap? = null
             try {
@@ -182,60 +176,72 @@ class MainActivity : AppCompatActivity() {
                 @Suppress("DEPRECATION")
                 (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(real)
                 val sw = max(real.x, real.y); val sh = minOf(real.x, real.y)
-                val result = withContext(Dispatchers.Default) { PaletteDetector.detect(decoded, sw, sh) }
+                val palette = withContext(Dispatchers.Default) { PaletteDetector.detect(decoded, sw, sh) }
+                val canvas = withContext(Dispatchers.Default) { CanvasDetector.detect(decoded) }
                 progress.dismiss()
-                showPaletteDetectionPreview(decoded, result, sw, sh)
+                showScreenPreview(decoded, palette, canvas, sw, sh)
             } catch (e: PaletteDetector.DetectionException) {
                 progress.dismiss()
                 showPaletteDetectionFailure(decodedForDebug, e)
+            } catch (e: CanvasDetector.DetectionException) {
+                progress.dismiss()
+                showDetectionError("Deteksi canvas gagal", e.message + "\n\n" + e.debug)
             } catch (e: Exception) {
                 progress.dismiss()
-                MaterialAlertDialogBuilder(this@MainActivity).setTitle("Deteksi gagal")
-                    .setMessage(e.message ?: e.javaClass.simpleName).setPositiveButton("OK", null).show()
+                showDetectionError("Deteksi gagal", e.message ?: e.javaClass.simpleName)
             }
         }
     }
 
-    private fun detectCanvasFromScreenshot(uri: Uri) {
-        lifecycleScope.launch {
-            val progress = MaterialAlertDialogBuilder(this@MainActivity)
-                .setMessage("Menganalisis batas grid canvas…").setCancelable(false).create()
-            progress.show()
-            try {
-                val bitmap = withContext(Dispatchers.IO) {
-                    val options = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888 }
-                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                } ?: error("Gagal membaca screenshot.")
-                val result = withContext(Dispatchers.Default) { CanvasDetector.detect(bitmap) }
-                progress.dismiss()
-                showCanvasDetectionPreview(bitmap, result)
-            } catch (e: Exception) {
-                progress.dismiss()
-                MaterialAlertDialogBuilder(this@MainActivity).setTitle("Deteksi canvas gagal")
-                    .setMessage((e as? CanvasDetector.DetectionException)?.let { it.message + "\n\n" + it.debug } ?: (e.message ?: e.javaClass.simpleName))
-                    .setPositiveButton("OK", null).show()
-            }
-        }
+    private fun showDetectionError(title: String, message: String) {
+        MaterialAlertDialogBuilder(this).setTitle(title).setMessage(message)
+            .setPositiveButton("OK", null).show()
     }
 
-    private fun showCanvasDetectionPreview(bitmap: Bitmap, result: CanvasDetector.Result) {
+    private fun showScreenPreview(
+        bitmap: Bitmap, palette: PaletteDetector.Result, canvas: CanvasDetector.Result, sw: Int, sh: Int
+    ) {
         val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER }
-        val overlay = CanvasDetectionOverlay(this, result.bounds, result.gridSize, bitmap.width, bitmap.height)
         val frame = android.widget.FrameLayout(this).apply {
             addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
-            addView(overlay, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(PalettePreviewOverlay(context, palette, bitmap.width, bitmap.height),
+                android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(CanvasDetectionOverlay(context, canvas.bounds, canvas.gridSize, bitmap.width, bitmap.height),
+                android.widget.FrameLayout.LayoutParams(-1, -1))
         }
         val summary = TextView(this).apply {
-            text = "Grid ${result.gridSize}×${result.gridSize} terdeteksi\nBounds: (${result.bounds.left.toInt()}, ${result.bounds.top.toInt()}) – (${result.bounds.right.toInt()}, ${result.bounds.bottom.toInt()})\nCanvas=${result.width.toInt()}×${result.height.toInt()}  selisih rasio=${"%.2f".format(result.aspectError * 100)}%\nPitch=${"%.2f".format(result.periodX)}×${"%.2f".format(result.periodY)} px\nSkor N16=${"%.3f".format(result.score16)}  N32=${"%.3f".format(result.score32)}  N64=${"%.3f".format(result.score64)}  N128=${"%.3f".format(result.score128)}\nBar bawah=${result.bottomBar}\nBar kanan=${result.rightBar}\n\nPreview saja; kalibrasi palet dan auto-drawing tidak diubah."
+            text = "Grid ${canvas.gridSize}×${canvas.gridSize} · Extended256 · ${palette.rows} baris per geser · warna cocok ${palette.matched}/20"
             setPadding(24, 16, 24, 16)
         }
         val content = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            addView(frame, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(frame, android.widget.LinearLayout.LayoutParams(-1, (260 * resources.displayMetrics.density).toInt()))
             addView(summary)
         }
-        MaterialAlertDialogBuilder(this).setTitle("Preview deteksi batas grid")
-            .setView(content).setPositiveButton("Tutup", null).show()
+        MaterialAlertDialogBuilder(this).setTitle("Hasil deteksi").setView(content)
+            .setPositiveButton("Simpan") { _, _ ->
+                DrawService.instance?.resetRun()
+                Session.palette = RectF(palette.palette)
+                Session.paletteWork = RectF(palette.work)
+                Session.frameOriginX = palette.originX; Session.frameOriginY = palette.originY
+                Session.framePitchX = palette.pitchX; Session.framePitchY = palette.pitchY
+                Session.calibrationScreenWidth = sw; Session.calibrationScreenHeight = sh
+                Session.canvas = RectF(canvas.bounds)
+                Session.size = canvas.gridSize
+                Session.save(this)
+                bindFromSession()
+                updateDetectStatus()
+                requantize()
+                Toast.makeText(this, "Area layar tersimpan", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Batal", null).show()
+    }
+
+    private fun isScreenReady(): Boolean =
+        Session.canvas != null && Session.palette != null && Session.paletteWork != null && Session.framePitchX > 0f
+
+    private fun updateDetectStatus() {
+        findViewById<TextView>(R.id.tvDetect).text =
+            if (isScreenReady()) "Area layar: tersimpan" else "Area layar: belum ada. Upload screenshot dulu."
     }
 
     private class CanvasDetectionOverlay(context: android.content.Context, private val bounds: RectF, private val gridSize: Int,
@@ -323,32 +329,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showPaletteDetectionPreview(bitmap: Bitmap, result: PaletteDetector.Result, sw: Int, sh: Int) {
-        val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER }
-        val overlay = PalettePreviewOverlay(this, result, bitmap.width, bitmap.height)
-        val frame = android.widget.FrameLayout(this).apply {
-            addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
-            addView(overlay, android.widget.FrameLayout.LayoutParams(-1, -1))
-        }
-        val summary = TextView(this).apply {
-            text = "origin=(${"%.1f".format(result.originX)}, ${"%.1f".format(result.originY)})  pitchX=${"%.2f".format(result.pitchX)}  pitchY=${"%.2f".format(result.pitchY)}\nN=${result.rows}  warna cocok=${result.matched}/20"
-            setPadding(24, 16, 24, 16)
-        }
-        val content = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; addView(frame, android.widget.LinearLayout.LayoutParams(-1, 0, 1f)); addView(summary) }
-        MaterialAlertDialogBuilder(this).setTitle("Preview deteksi palet").setView(content)
-            .setPositiveButton("OK") { _, _ ->
-                Session.palette = RectF(result.palette)
-                Session.paletteWork = RectF(result.work)
-                Session.frameOriginX = result.originX; Session.frameOriginY = result.originY
-                Session.framePitchX = result.pitchX; Session.framePitchY = result.pitchY
-                Session.calibrationScreenWidth = sw; Session.calibrationScreenHeight = sh
-                DrawService.instance?.resetRun()
-                Session.save(this)
-                requantize()
-                Toast.makeText(this, "Kalibrasi palet Extended256 disimpan", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Batal", null).show()
-    }
-
     private class PalettePreviewOverlay(context: android.content.Context, private val result: PaletteDetector.Result,
                                         private val imageW: Int, private val imageH: Int) : View(context) {
         private val paint = Paint( Paint.ANTI_ALIAS_FLAG )
@@ -404,6 +384,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateLabels() {
+        val levelVisibility = if (Session.paletteMode == PaletteMode.CLASSIC60) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.lblLevel).visibility = levelVisibility
+        spLevel.visibility = levelVisibility
         rowExtended.visibility = if (Session.paletteMode == PaletteMode.EXTENDED256) View.VISIBLE else View.GONE
         rowDither.visibility = if (Session.sampling == Sampling.DITHER) View.VISIBLE else View.GONE
         rowCrop.visibility = if (Session.autoResize) View.VISIBLE else View.GONE
@@ -601,6 +584,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Pilih gambar dulu", Toast.LENGTH_SHORT).show()
             return
         }
+        if (!isScreenReady()) {
+            Toast.makeText(this, "Upload screenshot layar game dulu", Toast.LENGTH_SHORT).show()
+            return
+        }
         val service = DrawService.instance
         if (service == null) {
             showServiceDialog()
@@ -611,7 +598,7 @@ class MainActivity : AppCompatActivity() {
         service.showFloating()
         Toast.makeText(
             this,
-            "Bar melayang aktif. Buka game, tandai canvas dan palet, lalu tekan play.",
+            "Bar melayang aktif. Buka game (palet paling atas), lalu tekan play.",
             Toast.LENGTH_LONG
         ).show()
         moveTaskToBack(true)
