@@ -57,6 +57,9 @@ class DrawService : AccessibilityService() {
     private var pauseFlag = false
     private var job: Job? = null
     private var queue: List<WorkItem> = emptyList()
+    private var extendedQueue: List<ExtendedAction> = emptyList()
+    private var extendedCalibration: ExtendedCalibration? = null
+    private var runPaletteMode: PaletteMode = PaletteMode.CLASSIC60
     private var dragCoords: DragCoordinates? = null
     private var resumeIndex = 0
 
@@ -303,7 +306,7 @@ class DrawService : AccessibilityService() {
         val cur = Session.indices
         val old = runIndices
         return cur == null || old == null || !cur.contentEquals(old) ||
-            Session.size != runSize || Session.level != runLevel
+            Session.size != runSize || Session.level != runLevel || Session.paletteMode != runPaletteMode
     }
 
     private fun onStopTapped() {
@@ -349,13 +352,23 @@ class DrawService : AccessibilityService() {
             toast("Tandai area PALET dulu (ikon palet)")
             return
         }
-        val cMin = Vec(canvas.left.toDouble(), canvas.top.toDouble())
-        val cMax = Vec(canvas.right.toDouble(), canvas.bottom.toDouble())
-        val pMin = Vec(palette.left.toDouble(), palette.top.toDouble())
-        val pMax = Vec(palette.right.toDouble(), palette.bottom.toDouble())
-
-        queue = Planner.generateQueue(indices, Session.size, Session.level, cMin, cMax, pMin, pMax)
-        dragCoords = Planner.dragCoordinates(pMin, pMax)
+        runPaletteMode = Session.paletteMode
+        if (runPaletteMode == PaletteMode.EXTENDED256) {
+            val calibration = ExtendedCalibration.derive(palette)
+            extendedCalibration = calibration
+            extendedQueue = ExtendedPlanner.generateQueue(indices, Session.size, canvas, calibration)
+            queue = emptyList()
+            dragCoords = null
+        } else {
+            val cMin = Vec(canvas.left.toDouble(), canvas.top.toDouble())
+            val cMax = Vec(canvas.right.toDouble(), canvas.bottom.toDouble())
+            val pMin = Vec(palette.left.toDouble(), palette.top.toDouble())
+            val pMax = Vec(palette.right.toDouble(), palette.bottom.toDouble())
+            queue = Planner.generateQueue(indices, Session.size, Session.level, cMin, cMax, pMin, pMax)
+            dragCoords = Planner.dragCoordinates(pMin, pMax)
+            extendedQueue = emptyList()
+            extendedCalibration = null
+        }
         runIndices = indices.copyOf()
         runSize = Session.size
         runLevel = Session.level
@@ -381,6 +394,10 @@ class DrawService : AccessibilityService() {
     }
 
     private suspend fun execute() {
+        if (runPaletteMode == PaletteMode.EXTENDED256) {
+            executeExtended()
+            return
+        }
         val q = queue
         val drag = dragCoords ?: return
         val total = q.size
@@ -414,6 +431,201 @@ class DrawService : AccessibilityService() {
             resumeIndex = i
             playBtn?.progress = i.toFloat() / total
         }
+    }
+
+    private suspend fun executeExtended() {
+        val q = extendedQueue
+        val calibration = extendedCalibration ?: error("Kalibrasi Extended256 belum tersedia.")
+        val total = q.size
+        var currentPage = 0
+        var i = 0
+        val moveSettle = Session.extendedMoveSettleMs
+        val clickHold = Session.extendedClickHoldMs
+        val afterRelease = Session.extendedAfterReleaseMs
+        val dragHold = Session.extendedDragHoldMs
+        val dragSettle = Session.extendedDragSettleMs
+        val dragDuration = Session.extendedDragDurationMs
+        val scrollDelay = Session.extendedScrollDelayMs
+
+        if (q.isEmpty()) return
+        while (i < total) {
+            if (pauseFlag) {
+                state = RunState.PAUSED
+                resumeIndex = i
+                refreshPlayButton()
+                while (pauseFlag) delay(50)
+                state = RunState.RUNNING
+                refreshPlayButton()
+                resyncExtended(q, i, calibration, currentPage, moveSettle, clickHold, afterRelease,
+                    dragHold, dragSettle, dragDuration, scrollDelay)
+                currentPage = q.take(i).lastOrNull { it.kind == "PAGE" }?.page
+                    ?: q.take(i).lastOrNull { it.kind == "RESET_BOTTOM" }?.let { 7 }
+                    ?: 0
+            }
+            val item = q[i]
+            when (item.kind) {
+                "RESET_TOP" -> { endpointSeek(calibration, toBottom = false); currentPage = 0 }
+                "RESET_BOTTOM" -> { endpointSeek(calibration, toBottom = true); currentPage = 7 }
+                "PAGE" -> {
+                    val delta = item.page - currentPage
+                    if (delta != 0) {
+                        repeat(kotlin.math.abs(delta)) {
+                            controlledPageShift(calibration, towardHigher = delta > 0, durationMs = dragDuration, holdMs = dragHold, settleMs = dragSettle, scrollDelayMs = scrollDelay, easeOut = Session.extendedEaseOut)
+                        }
+                    }
+                    currentPage = item.page
+                }
+                "COLOR" -> {
+                    clickSafe(item.x, item.y, moveSettle, clickHold, afterRelease)
+                    clickSafe(item.x, item.y, moveSettle, clickHold, afterRelease)
+                    delay(max(40.0, Session.speedSeconds * 700.0).toLong())
+                }
+                "PIXEL" -> {
+                    clickSafe(item.x, item.y, moveSettle, clickHold, afterRelease)
+                    clickSafe(item.x, item.y, moveSettle, clickHold, afterRelease)
+                    delay((Session.speedSeconds * 1000.0).toLong())
+                }
+            }
+            i++
+            resumeIndex = i
+            playBtn?.progress = i.toFloat() / total
+        }
+    }
+
+    private suspend fun resyncExtended(
+        q: List<ExtendedAction>, upto: Int, c: ExtendedCalibration, page: Int,
+        moveSettle: Long, clickHold: Long, afterRelease: Long,
+        dragHold: Long, dragSettle: Long, dragDuration: Long, scrollDelay: Long
+    ) {
+        var targetPage = page
+        var lastColor: ExtendedAction? = null
+        for (k in 0 until upto) {
+            val a = q[k]
+            when (a.kind) {
+                "RESET_TOP" -> targetPage = 0
+                "RESET_BOTTOM" -> targetPage = 7
+                "PAGE" -> targetPage = a.page
+                "COLOR" -> lastColor = a
+            }
+        }
+        if (targetPage <= 3) {
+            endpointSeek(c, false)
+            repeat(targetPage) { controlledPageShift(c, true, dragDuration, dragHold, dragSettle, scrollDelay, Session.extendedEaseOut) }
+        } else {
+            endpointSeek(c, true)
+            repeat(7 - targetPage) { controlledPageShift(c, false, dragDuration, dragHold, dragSettle, scrollDelay, Session.extendedEaseOut) }
+        }
+        lastColor?.let {
+            clickSafe(it.x, it.y, moveSettle, clickHold, afterRelease)
+            clickSafe(it.x, it.y, moveSettle, clickHold, afterRelease)
+        }
+    }
+
+    private suspend fun clickSafe(x: Float, y: Float, moveSettle: Long, clickHold: Long, afterRelease: Long) {
+        delay(moveSettle)
+        dispatchTapOrThrow(x, y, clickHold)
+        delay(afterRelease)
+    }
+
+    private suspend fun controlledPageShift(
+        c: ExtendedCalibration, towardHigher: Boolean,
+        durationMs: Long, holdMs: Long, settleMs: Long, scrollDelayMs: Long, easeOut: Boolean
+    ) {
+        val rect = c.palette
+        val margin = 25f
+        val centerY = rect.centerY()
+        val offset = (c.pageDistance / 4.0).toFloat()
+        val upper = centerY - offset
+        val lower = centerY + offset
+        require(rect.left + margin <= c.dragX && c.dragX <= rect.right - margin &&
+            upper >= rect.top + margin && lower <= rect.bottom - margin) {
+            "Drag Extended256 tidak muat di dalam kotak palet dengan margin 25 px."
+        }
+        val from = if (towardHigher) lower else upper
+        val to = if (towardHigher) upper else lower
+        repeat(2) {
+            controlledDrag(c.dragX.toFloat(), from, c.dragX.toFloat(), to, durationMs, holdMs, settleMs, easeOut)
+            delay(scrollDelayMs)
+        }
+    }
+
+    private suspend fun endpointSeek(c: ExtendedCalibration, toBottom: Boolean) {
+        val start = if (toBottom) c.bottomY else c.topY
+        val end = if (toBottom) c.topY else c.bottomY
+        repeat(3) {
+            val points = (0..20).map { n ->
+                val t = n / 20f
+                c.dragX.toFloat() to (start + (end - start) * t).toFloat()
+            }
+            dispatchContinuous(points, 16L, 0L)
+            delay(40L)
+        }
+        delay(1500L)
+    }
+
+    private suspend fun controlledDrag(
+        x1: Float, y1: Float, x2: Float, y2: Float,
+        durationMs: Long, holdMs: Long, settleMs: Long, easeOut: Boolean
+    ) {
+        val steps = max(10, (durationMs / 30L).toInt())
+        val points = (0..steps).map { i ->
+            val t = i.toDouble() / steps
+            val eased = if (easeOut && t > 2.0/3.0) {
+                val u = (t - 2.0/3.0) / (1.0/3.0)
+                2.0/3.0 + (1.0/3.0) * (1.0 - (1.0-u)*(1.0-u))
+            } else t
+            (x1 + (x2-x1)*eased.toFloat()) to (y1 + (y2-y1)*eased.toFloat())
+        }
+        dispatchContinuous(points, max(1L, durationMs / steps), holdMs)
+        delay(settleMs)
+    }
+
+    /** One continuous finger contact composed of chained API-26+ strokes. */
+    private suspend fun dispatchContinuous(points: List<Pair<Float, Float>>, segmentMs: Long, holdMs: Long) {
+        require(Build.VERSION.SDK_INT >= 26) { "Extended256 memerlukan Android API 26 atau lebih baru." }
+        require(points.size >= 2)
+        val safe = points.map { clampX(it.first) to clampY(it.second) }
+        val builder = GestureDescription.Builder()
+        val first = GestureDescription.StrokeDescription(
+            Path().apply { moveTo(safe[0].first, safe[0].second); lineTo(safe[1].first, safe[1].second) },
+            0L, segmentMs, true
+        )
+        builder.addStroke(first)
+        var stroke = first
+        for (i in 2 until safe.size) {
+            val path = Path().apply {
+                moveTo(safe[i-1].first, safe[i-1].second)
+                lineTo(safe[i].first, safe[i].second)
+            }
+            stroke = stroke.continueStroke(path, (i-1) * segmentMs, segmentMs, true)
+            builder.addStroke(stroke)
+        }
+        val last = safe.last()
+        val holdPath = Path().apply { moveTo(last.first, last.second); lineTo(last.first, last.second) }
+        stroke = stroke.continueStroke(holdPath, (safe.size - 1) * segmentMs, max(1L, holdMs), false)
+        builder.addStroke(stroke)
+        dispatchGestureOrThrow(builder.build())
+    }
+
+    private suspend fun dispatchTapOrThrow(x: Float, y: Float, holdMs: Long) {
+        val path = Path().apply { moveTo(clampX(x), clampY(y)) }
+        dispatchGestureOrThrow(
+            GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0L, max(1L, holdMs)))
+                .build()
+        )
+    }
+
+    private suspend fun dispatchGestureOrThrow(gesture: GestureDescription) {
+        val ok = suspendCancellableCoroutine<Boolean> { cont ->
+            val callback = object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) { if (cont.isActive) cont.resume(true) }
+                override fun onCancelled(g: GestureDescription?) { if (cont.isActive) cont.resume(false) }
+            }
+            val accepted = dispatchGesture(gesture, callback, null)
+            if (!accepted && cont.isActive) cont.resume(false)
+        }
+        if (!ok) throw IllegalStateException("Android membatalkan gesture Extended256.")
     }
 
     /** Pulihkan keadaan game setelah jeda: gulung palet lagi + pilih ulang warna terakhir. */

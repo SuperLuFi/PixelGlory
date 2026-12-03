@@ -12,6 +12,9 @@ object Session {
     @Volatile var indices: IntArray? = null
     @Volatile var size: Int = 32
     @Volatile var level: Int = 4
+    @Volatile var paletteMode: PaletteMode = PaletteMode.CLASSIC60
+    @Volatile var matchingMetric: MatchingMetric = MatchingMetric.LAB
+    @Volatile var colorBoost: Float = 0f
 
     // Pengaturan.
     var sampling: Sampling = Sampling.SHARP
@@ -20,6 +23,14 @@ object Session {
     var cropMode: CropMode = CropMode.CENTER_SQUARE
     @Volatile var speedSeconds: Double = 0.08
     @Volatile var startDelaySeconds: Double = 1.5
+    @Volatile var extendedMoveSettleMs: Long = 20
+    @Volatile var extendedClickHoldMs: Long = 45
+    @Volatile var extendedAfterReleaseMs: Long = 45
+    @Volatile var extendedDragHoldMs: Long = 350
+    @Volatile var extendedDragSettleMs: Long = 1500
+    @Volatile var extendedDragDurationMs: Long = 900
+    @Volatile var extendedScrollDelayMs: Long = 600
+    @Volatile var extendedEaseOut: Boolean = true
     var lastImageUri: String = ""
 
     // Area layar (piksel fisik). null = belum diatur.
@@ -32,12 +43,23 @@ object Session {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         size = p.getInt("size", 32)
         level = p.getInt("level", 4)
+        paletteMode = runCatching { PaletteMode.valueOf(p.getString("paletteMode", "CLASSIC60") ?: "CLASSIC60") }.getOrDefault(PaletteMode.CLASSIC60)
+        matchingMetric = runCatching { MatchingMetric.valueOf(p.getString("matchingMetric", "LAB") ?: "LAB") }.getOrDefault(MatchingMetric.LAB)
+        colorBoost = p.getFloat("colorBoost", 0f).coerceIn(0f, 100f)
         sampling = Sampling.values()[p.getInt("sampling", 0).coerceIn(0, 2)]
         ditherAmount = p.getFloat("dither", 0.75f)
         autoResize = p.getBoolean("autoResize", true)
         cropMode = CropMode.values()[p.getInt("crop", 0).coerceIn(0, 1)]
         speedSeconds = p.getFloat("speed", 0.08f).toDouble()
         startDelaySeconds = p.getFloat("startDelay", 1.5f).toDouble()
+        extendedMoveSettleMs = p.getLong("extMoveSettle", 20L).coerceIn(5L, 200L)
+        extendedClickHoldMs = p.getLong("extClickHold", 45L).coerceIn(5L, 200L)
+        extendedAfterReleaseMs = p.getLong("extAfterRelease", 45L).coerceIn(5L, 200L)
+        extendedDragHoldMs = p.getLong("extDragHold", 350L).coerceIn(0L, 1500L)
+        extendedDragSettleMs = p.getLong("extDragSettle", 1500L).coerceIn(0L, 5000L)
+        extendedDragDurationMs = p.getLong("extDragDuration", 900L).coerceIn(200L, 3000L)
+        extendedScrollDelayMs = p.getLong("extScrollDelay", 600L).coerceIn(0L, 3000L)
+        extendedEaseOut = p.getBoolean("extEaseOut", true)
         lastImageUri = p.getString("lastImageUri", "") ?: ""
         canvas = readRect(p, "canvas")
         palette = readRect(p, "palette")
@@ -47,12 +69,23 @@ object Session {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             putInt("size", size)
             putInt("level", level)
+            putString("paletteMode", paletteMode.name)
+            putString("matchingMetric", matchingMetric.name)
+            putFloat("colorBoost", colorBoost)
             putInt("sampling", sampling.ordinal)
             putFloat("dither", ditherAmount)
             putBoolean("autoResize", autoResize)
             putInt("crop", cropMode.ordinal)
             putFloat("speed", speedSeconds.toFloat())
             putFloat("startDelay", startDelaySeconds.toFloat())
+            putLong("extMoveSettle", extendedMoveSettleMs)
+            putLong("extClickHold", extendedClickHoldMs)
+            putLong("extAfterRelease", extendedAfterReleaseMs)
+            putLong("extDragHold", extendedDragHoldMs)
+            putLong("extDragSettle", extendedDragSettleMs)
+            putLong("extDragDuration", extendedDragDurationMs)
+            putLong("extScrollDelay", extendedScrollDelayMs)
+            putBoolean("extEaseOut", extendedEaseOut)
             putString("lastImageUri", lastImageUri)
             writeRect(this, "canvas", canvas)
             writeRect(this, "palette", palette)

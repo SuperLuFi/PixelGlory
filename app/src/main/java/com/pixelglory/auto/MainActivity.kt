@@ -44,6 +44,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tileTime: TextView
     private lateinit var toggleSize: MaterialButtonToggleGroup
     private lateinit var spLevel: Spinner
+    private lateinit var spPaletteMode: Spinner
+    private lateinit var spMetric: Spinner
+    private lateinit var rowExtended: View
+    private lateinit var sliderColorBoost: Slider
+    private lateinit var sliderMoveSettle: Slider
+    private lateinit var sliderClickHold: Slider
+    private lateinit var sliderAfterRelease: Slider
+    private lateinit var sliderDragHold: Slider
+    private lateinit var sliderDragSettle: Slider
+    private lateinit var swEaseOut: MaterialSwitch
     private lateinit var spSampling: Spinner
     private lateinit var spCrop: Spinner
     private lateinit var rowDither: View
@@ -84,6 +94,16 @@ class MainActivity : AppCompatActivity() {
         tileTime = findViewById(R.id.tileTime)
         toggleSize = findViewById(R.id.toggleSize)
         spLevel = findViewById(R.id.spLevel)
+        spPaletteMode = findViewById(R.id.spPaletteMode)
+        spMetric = findViewById(R.id.spMetric)
+        rowExtended = findViewById(R.id.rowExtended)
+        sliderColorBoost = findViewById(R.id.sliderColorBoost)
+        sliderMoveSettle = findViewById(R.id.sliderMoveSettle)
+        sliderClickHold = findViewById(R.id.sliderClickHold)
+        sliderAfterRelease = findViewById(R.id.sliderAfterRelease)
+        sliderDragHold = findViewById(R.id.sliderDragHold)
+        sliderDragSettle = findViewById(R.id.sliderDragSettle)
+        swEaseOut = findViewById(R.id.swEaseOut)
         spSampling = findViewById(R.id.spSampling)
         spCrop = findViewById(R.id.spCrop)
         rowDither = findViewById(R.id.rowDither)
@@ -97,6 +117,8 @@ class MainActivity : AppCompatActivity() {
         tvStatus = findViewById(R.id.tvStatus)
 
         setupSpinner(spLevel, R.array.levels)
+        setupSpinner(spPaletteMode, R.array.palette_modes)
+        setupSpinner(spMetric, R.array.matching_metrics)
         setupSpinner(spSampling, R.array.samplings)
         setupSpinner(spCrop, R.array.crops)
         bindFromSession()
@@ -137,6 +159,15 @@ class MainActivity : AppCompatActivity() {
             }
         )
         spLevel.setSelection(Session.level.coerceIn(1, 5) - 1)
+        spPaletteMode.setSelection(Session.paletteMode.ordinal)
+        spMetric.setSelection(Session.matchingMetric.ordinal)
+        sliderColorBoost.value = Session.colorBoost.coerceIn(0f, 100f)
+        sliderMoveSettle.value = Session.extendedMoveSettleMs.toFloat()
+        sliderClickHold.value = Session.extendedClickHoldMs.toFloat()
+        sliderAfterRelease.value = Session.extendedAfterReleaseMs.toFloat()
+        sliderDragHold.value = Session.extendedDragHoldMs.toFloat()
+        sliderDragSettle.value = Session.extendedDragSettleMs.toFloat()
+        swEaseOut.isChecked = Session.extendedEaseOut
         spSampling.setSelection(Session.sampling.ordinal)
         spCrop.setSelection(Session.cropMode.ordinal)
         swAutoResize.isChecked = Session.autoResize
@@ -148,6 +179,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateLabels() {
+        rowExtended.visibility = if (Session.paletteMode == PaletteMode.EXTENDED256) View.VISIBLE else View.GONE
         rowDither.visibility = if (Session.sampling == Sampling.DITHER) View.VISIBLE else View.GONE
         rowCrop.visibility = if (Session.autoResize) View.VISIBLE else View.GONE
         lblSpeed.text = "Jeda antar ketukan: ${"%.2f".format(Session.speedSeconds)} dtk"
@@ -169,6 +201,8 @@ class MainActivity : AppCompatActivity() {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 if (binding) return
                 Session.level = spLevel.selectedItemPosition + 1
+                Session.paletteMode = PaletteMode.values()[spPaletteMode.selectedItemPosition.coerceIn(0, 1)]
+                Session.matchingMetric = MatchingMetric.values()[spMetric.selectedItemPosition.coerceIn(0, 1)]
                 Session.sampling = Sampling.values()[spSampling.selectedItemPosition]
                 Session.cropMode = CropMode.values()[spCrop.selectedItemPosition]
                 changed()
@@ -177,6 +211,8 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         spLevel.onItemSelectedListener = spinnerListener
+        spPaletteMode.onItemSelectedListener = spinnerListener
+        spMetric.onItemSelectedListener = spinnerListener
         spSampling.onItemSelectedListener = spinnerListener
         spCrop.onItemSelectedListener = spinnerListener
 
@@ -184,6 +220,35 @@ class MainActivity : AppCompatActivity() {
             if (binding) return@setOnCheckedChangeListener
             Session.autoResize = checked
             changed()
+        }
+        sliderColorBoost.addOnChangeListener { _, value, _ ->
+            if (binding) return@addOnChangeListener
+            Session.colorBoost = value
+            changed()
+        }
+        sliderMoveSettle.addOnChangeListener { _, value, _ ->
+            if (binding) return@addOnChangeListener
+            Session.extendedMoveSettleMs = value.toLong(); changed()
+        }
+        sliderClickHold.addOnChangeListener { _, value, _ ->
+            if (binding) return@addOnChangeListener
+            Session.extendedClickHoldMs = value.toLong(); changed()
+        }
+        sliderAfterRelease.addOnChangeListener { _, value, _ ->
+            if (binding) return@addOnChangeListener
+            Session.extendedAfterReleaseMs = value.toLong(); changed()
+        }
+        sliderDragHold.addOnChangeListener { _, value, _ ->
+            if (binding) return@addOnChangeListener
+            Session.extendedDragHoldMs = value.toLong(); changed()
+        }
+        sliderDragSettle.addOnChangeListener { _, value, _ ->
+            if (binding) return@addOnChangeListener
+            Session.extendedDragSettleMs = value.toLong(); changed()
+        }
+        swEaseOut.setOnCheckedChangeListener { _, checked ->
+            if (binding) return@setOnCheckedChangeListener
+            Session.extendedEaseOut = checked; changed()
         }
         sliderDither.addOnChangeListener { _, value, _ ->
             if (binding) return@addOnChangeListener
@@ -262,13 +327,25 @@ class MainActivity : AppCompatActivity() {
             val auto = Session.autoResize
             val crop = Session.cropMode
             val q = withContext(Dispatchers.Default) {
-                Quantizer.quantize(src, size, level, sampling, dither, auto, crop)
+                Quantizer.quantize(src, size, level, sampling, dither, auto, crop,
+                    Session.paletteMode, Session.matchingMetric, Session.colorBoost)
             }
             Session.indices = q.indices
             imgPixel.setImageBitmap(q.preview)
-            tileColors.text = "${q.usedCount} / ${Palette.countForLevel(level)}"
+            val colorLimit = if (Session.paletteMode == PaletteMode.EXTENDED256) 256 else Palette.countForLevel(level)
+            tileColors.text = "${q.usedCount} / $colorLimit"
             tilePixels.text = q.pixelCount.toString()
-            tileTime.text = "~" + formatDuration(Planner.estimateSeconds(q.indices, Session.speedSeconds))
+            val estimate = if (Session.paletteMode == PaletteMode.EXTENDED256) {
+                Session.palette?.let {
+                    ExtendedPlanner.estimateSeconds(
+                        q.indices, Session.speedSeconds, ExtendedCalibration.derive(it),
+                        Session.extendedMoveSettleMs, Session.extendedClickHoldMs, Session.extendedAfterReleaseMs,
+                        Session.extendedDragHoldMs, Session.extendedDragSettleMs,
+                        Session.extendedDragDurationMs, Session.extendedScrollDelayMs
+                    )
+                } ?: 0.0
+            } else Planner.estimateSeconds(q.indices, Session.speedSeconds)
+            tileTime.text = "~" + formatDuration(estimate)
         }
     }
 

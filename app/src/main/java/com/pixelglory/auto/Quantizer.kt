@@ -4,12 +4,15 @@ import android.graphics.Bitmap
 import kotlin.math.max
 import kotlin.math.min
 
+enum class PaletteMode { CLASSIC60, EXTENDED256 }
+enum class MatchingMetric { LAB, CLASSIC_RGB }
 enum class Sampling { SHARP, SMOOTH, DITHER }
 enum class CropMode { CENTER_SQUARE, STRETCH }
 
 class Quantized(
     val size: Int,
     val level: Int,
+    val paletteMode: PaletteMode,
     val indices: IntArray,
     val preview: Bitmap
 ) {
@@ -43,7 +46,8 @@ object Quantizer {
 
     fun quantize(
         src: Bitmap, target: Int, level: Int, sampling: Sampling, dither: Float,
-        autoResize: Boolean, crop: CropMode
+        autoResize: Boolean, crop: CropMode, paletteMode: PaletteMode = PaletteMode.CLASSIC60,
+        metric: MatchingMetric = MatchingMetric.LAB, colorBoost: Float = 0f
     ): Quantized {
         require(target in SIZES) { "Ukuran harus 16, 32, 64, atau 128." }
         val w = src.width
@@ -125,25 +129,28 @@ object Quantizer {
             }
         }
 
+        if (paletteMode == PaletteMode.EXTENDED256 && colorBoost > 0f) {
+            applySaturationBoost(rr, gg, bb, colorBoost)
+        }
         val indices = if (sampling == Sampling.DITHER) {
-            quantizeDither(rr, gg, bb, aa, target, level, dither)
+            quantizeDither(rr, gg, bb, aa, target, level, dither, paletteMode, metric)
         } else {
             IntArray(n) { i ->
                 if (aa[i] < ALPHA_THRESHOLD) -1 else {
                     val r = Math.rint(rr[i].coerceIn(0.0, 255.0)).toInt()
                     val g = Math.rint(gg[i].coerceIn(0.0, 255.0)).toInt()
                     val b = Math.rint(bb[i].coerceIn(0.0, 255.0)).toInt()
-                    Palette.closest(r, g, b, level)
+                    closest(r, g, b, level, paletteMode, metric)
                 }
             }
         }
-        return Quantized(target, level, indices, previewBitmap(indices, target))
+        return Quantized(target, level, paletteMode, indices, previewBitmap(indices, target, paletteMode))
     }
 
     /** Floyd-Steinberg serpentine dengan klem galat +-35. */
     private fun quantizeDither(
         r: DoubleArray, g: DoubleArray, b: DoubleArray, alpha: IntArray,
-        t: Int, level: Int, amountIn: Float
+        t: Int, level: Int, amountIn: Float, mode: PaletteMode, metric: MatchingMetric
     ): IntArray {
         val amount = amountIn.coerceIn(0f, 1f).toDouble()
         val out = IntArray(t * t) { -1 }
@@ -164,14 +171,12 @@ object Quantizer {
                 val cr = r[i].coerceIn(0.0, 255.0)
                 val cg = g[i].coerceIn(0.0, 255.0)
                 val cb = b[i].coerceIn(0.0, 255.0)
-                val idx = Palette.closest(
-                    Math.rint(cr).toInt(), Math.rint(cg).toInt(), Math.rint(cb).toInt(), level
-                )
+                val idx = closest(Math.rint(cr).toInt(), Math.rint(cg).toInt(), Math.rint(cb).toInt(), level, mode, metric)
                 out[i] = idx
                 if (amount > 0.001) {
-                    val er = ((cr - Palette.R[idx]) * amount).coerceIn(-35.0, 35.0)
-                    val eg = ((cg - Palette.G[idx]) * amount).coerceIn(-35.0, 35.0)
-                    val eb = ((cb - Palette.B[idx]) * amount).coerceIn(-35.0, 35.0)
+                    val er = ((cr - colorR(idx, mode)) * amount).coerceIn(if (mode == PaletteMode.EXTENDED256) -64.0 else -35.0, if (mode == PaletteMode.EXTENDED256) 64.0 else 35.0)
+                    val eg = ((cg - colorG(idx, mode)) * amount).coerceIn(if (mode == PaletteMode.EXTENDED256) -64.0 else -35.0, if (mode == PaletteMode.EXTENDED256) 64.0 else 35.0)
+                    val eb = ((cb - colorB(idx, mode)) * amount).coerceIn(if (mode == PaletteMode.EXTENDED256) -64.0 else -35.0, if (mode == PaletteMode.EXTENDED256) 64.0 else 35.0)
                     fun add(row: Int, col: Int, f: Double) {
                         val k = row * t + col
                         r[k] += er * f; g[k] += eg * f; b[k] += eb * f
@@ -192,11 +197,59 @@ object Quantizer {
         return out
     }
 
+    private fun colorR(i: Int, mode: PaletteMode) = if (mode == PaletteMode.EXTENDED256) ExtendedPalette.R[i] else Palette.R[i]
+    private fun colorG(i: Int, mode: PaletteMode) = if (mode == PaletteMode.EXTENDED256) ExtendedPalette.G[i] else Palette.G[i]
+    private fun colorB(i: Int, mode: PaletteMode) = if (mode == PaletteMode.EXTENDED256) ExtendedPalette.B[i] else Palette.B[i]
+
+    private val extendedLab by lazy {
+        Array(ExtendedPalette.COUNT) { i -> rgbToLab(ExtendedPalette.R[i], ExtendedPalette.G[i], ExtendedPalette.B[i]) }
+    }
+
+    private fun closest(r: Int, g: Int, b: Int, level: Int, mode: PaletteMode, metric: MatchingMetric): Int {
+        if (mode == PaletteMode.CLASSIC60) return Palette.closest(r, g, b, level)
+        var best = 0
+        var bestDist = Double.POSITIVE_INFINITY
+        val targetLab = if (metric == MatchingMetric.LAB) rgbToLab(r, g, b) else doubleArrayOf(r.toDouble(), g.toDouble(), b.toDouble())
+        for (i in 0 until ExtendedPalette.COUNT) {
+            val lab = if (metric == MatchingMetric.LAB) extendedLab[i]
+                      else doubleArrayOf(ExtendedPalette.R[i].toDouble(), ExtendedPalette.G[i].toDouble(), ExtendedPalette.B[i].toDouble())
+            val d0 = targetLab[0] - lab[0]; val d1 = targetLab[1] - lab[1]; val d2 = targetLab[2] - lab[2]
+            val d = d0*d0 + d1*d1 + d2*d2
+            if (d < bestDist) { bestDist = d; best = i }
+        }
+        return best
+    }
+
+    private fun rgbToLab(r0: Int, g0: Int, b0: Int): DoubleArray {
+        fun linear(v0: Int): Double {
+            val v = v0 / 255.0
+            return if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        val r = linear(r0); val g = linear(g0); val b = linear(b0)
+        val x = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047
+        val y = r * 0.2126729 + g * 0.7151522 + b * 0.0721750
+        val z = (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883
+        fun f(t: Double) = if (t > 0.008856451679) Math.cbrt(t) else 7.787037037 * t + 16.0/116.0
+        val fx=f(x); val fy=f(y); val fz=f(z)
+        return doubleArrayOf(116*fy-16, 500*(fx-fy), 200*(fy-fz))
+    }
+
+    /** Pillow ImageEnhance.Color parity: blend grayscale and source RGB. */
+    private fun applySaturationBoost(r: DoubleArray, g: DoubleArray, b: DoubleArray, boost: Float) {
+        val factor = 1.0 + boost.coerceIn(0f, 100f) / 100.0
+        for (i in r.indices) {
+            val gray = kotlin.math.floor(0.299 * r[i] + 0.587 * g[i] + 0.114 * b[i] + 0.5)
+            r[i] = kotlin.math.floor((gray + (r[i] - gray) * factor).coerceIn(0.0, 255.0) + 0.5)
+            g[i] = kotlin.math.floor((gray + (g[i] - gray) * factor).coerceIn(0.0, 255.0) + 0.5)
+            b[i] = kotlin.math.floor((gray + (b[i] - gray) * factor).coerceIn(0.0, 255.0) + 0.5)
+        }
+    }
+
     /** Pratinjau hasil, diperbesar 512x512 tanpa dihaluskan (setiap sel jadi blok tajam). */
-    private fun previewBitmap(indices: IntArray, size: Int): Bitmap {
+    private fun previewBitmap(indices: IntArray, size: Int, mode: PaletteMode): Bitmap {
         val small = IntArray(size * size) { i ->
             val idx = indices[i]
-            if (idx < 0) 0x00000000 else Palette.argb(idx)
+            if (idx < 0) 0x00000000 else if (mode == PaletteMode.EXTENDED256) ExtendedPalette.argb(idx) else Palette.argb(idx)
         }
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         bmp.setPixels(small, 0, size, 0, 0, size, size)

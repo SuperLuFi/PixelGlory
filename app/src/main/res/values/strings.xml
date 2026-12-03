@@ -3,6 +3,14 @@
     <string name="app_name">PixelGlory</string>
     <string name="service_description">Dipakai PixelGlory untuk mengetuk layar (menggambar pixel-art otomatis) dan menampilkan tombol melayang. Tidak membaca isi layar.</string>
 
+    <string-array name="palette_modes">
+        <item>Durango Classic 60</item>
+        <item>Extended256</item>
+    </string-array>
+    <string-array name="matching_metrics">
+        <item>Lab (perceptual)</item>
+        <item>Classic RGB</item>
+    </string-array>
     <string-array name="levels">
         <item>Level 1 (20 warna)</item>
         <item>Level 2 (30 warna)</item>
