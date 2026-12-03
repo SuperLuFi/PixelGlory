@@ -5,6 +5,13 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.Display
+import android.view.WindowManager
+import android.widget.ImageView
+import android.view.ViewGroup
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -80,6 +87,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val pickPaletteScreenshot = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) detectPaletteFromScreenshot(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -129,6 +140,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnPick).setOnClickListener {
             pickImage.launch(arrayOf("image/*"))
         }
+        findViewById<MaterialButton>(R.id.btnDetectPalette).setOnClickListener {
+            if (Session.paletteMode != PaletteMode.EXTENDED256) {
+                Toast.makeText(this, "Deteksi palet hanya untuk Extended256", Toast.LENGTH_SHORT).show()
+            } else pickPaletteScreenshot.launch(arrayOf("image/*"))
+        }
         findViewById<MaterialButton>(R.id.btnStart).setOnClickListener { startDrawing() }
         findViewById<MaterialButton>(R.id.btnStop).setOnClickListener { stopDrawing() }
         findViewById<MaterialButton>(R.id.btnReset).setOnClickListener { resetImage() }
@@ -141,6 +157,71 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateStatus()
+    }
+
+    private fun detectPaletteFromScreenshot(uri: Uri) {
+        lifecycleScope.launch {
+            val progress = MaterialAlertDialogBuilder(this@MainActivity).setMessage("Menganalisis screenshot palet…").setCancelable(false).create()
+            progress.show()
+            try {
+                val decoded = withContext(Dispatchers.IO) {
+                    val options = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                } ?: error("Gagal membaca screenshot.")
+                val real = android.graphics.Point()
+                @Suppress("DEPRECATION")
+                (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(real)
+                val sw = max(real.x, real.y); val sh = minOf(real.x, real.y)
+                val result = withContext(Dispatchers.Default) { PaletteDetector.detect(decoded, sw, sh) }
+                progress.dismiss()
+                showPaletteDetectionPreview(decoded, result, sw, sh)
+            } catch (e: Exception) {
+                progress.dismiss()
+                MaterialAlertDialogBuilder(this@MainActivity).setTitle("Deteksi gagal")
+                    .setMessage(e.message ?: e.javaClass.simpleName).setPositiveButton("OK", null).show()
+            }
+        }
+    }
+
+    private fun showPaletteDetectionPreview(bitmap: Bitmap, result: PaletteDetector.Result, sw: Int, sh: Int) {
+        val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER }
+        val overlay = PalettePreviewOverlay(this, result, bitmap.width, bitmap.height)
+        val frame = android.widget.FrameLayout(this).apply {
+            addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(overlay, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        val summary = TextView(this).apply {
+            text = "origin=(${"%.1f".format(result.originX)}, ${"%.1f".format(result.originY)})  pitchX=${"%.2f".format(result.pitchX)}  pitchY=${"%.2f".format(result.pitchY)}\nN=${result.rows}  warna cocok=${result.matched}/20"
+            setPadding(24, 16, 24, 16)
+        }
+        val content = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; addView(frame, android.widget.LinearLayout.LayoutParams(-1, 0, 1f)); addView(summary) }
+        MaterialAlertDialogBuilder(this).setTitle("Preview deteksi palet").setView(content)
+            .setPositiveButton("OK") { _, _ ->
+                Session.palette = RectF(result.palette)
+                Session.paletteWork = RectF(result.work)
+                Session.frameOriginX = result.originX; Session.frameOriginY = result.originY
+                Session.framePitchX = result.pitchX; Session.framePitchY = result.pitchY
+                Session.calibrationScreenWidth = sw; Session.calibrationScreenHeight = sh
+                DrawService.instance?.resetRun()
+                Session.save(this)
+                requantize()
+                Toast.makeText(this, "Kalibrasi palet Extended256 disimpan", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Batal", null).show()
+    }
+
+    private class PalettePreviewOverlay(context: android.content.Context, private val result: PaletteDetector.Result,
+                                        private val imageW: Int, private val imageH: Int) : View(context) {
+        private val paint = Paint( Paint.ANTI_ALIAS_FLAG )
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val scale = minOf(width.toFloat()/imageW, height.toFloat()/imageH)
+            val ox=(width-imageW*scale)/2f; val oy=(height-imageH*scale)/2f
+            fun sx(x:Float)=ox+x*scale; fun sy(y:Float)=oy+y*scale
+            paint.style=Paint.Style.STROKE; paint.strokeWidth=2f; paint.color=0xFF00E676.toInt()
+            canvas.drawRect(sx(result.work.left),sy(result.work.top),sx(result.work.right),sy(result.work.bottom),paint)
+            paint.style=Paint.Style.FILL; paint.textSize=12f; paint.color=0xFFFFEB3B.toInt()
+            result.centers.forEach { (i,p) -> val x=sx(p.first); val y=sy(p.second); canvas.drawCircle(x,y,3f,paint); canvas.drawText(i.toString(),x+3,y-3,paint) }
+        }
     }
 
     private fun setupSpinner(sp: Spinner, arrayRes: Int) {

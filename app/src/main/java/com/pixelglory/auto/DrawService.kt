@@ -289,12 +289,8 @@ class DrawService : AccessibilityService() {
                         val proposedY = startY + dy.toInt()
                         if (runPaletteMode == PaletteMode.EXTENDED256 && state == RunState.RUNNING && bar != null) {
                             val loc = IntArray(2); bar!!.getLocationOnScreen(loc)
-                            val candidate = RectF(
-                                (loc[0] + (proposedX - params.x)).toFloat(),
-                                (loc[1] + (proposedY - params.y)).toFloat(),
-                                (loc[0] + (proposedX - params.x) + bar!!.width).toFloat(),
-                                (loc[1] + (proposedY - params.y) + bar!!.height).toFloat()
-                            )
+                            val candidate = RectF(loc[0] + (proposedX - params.x), loc[1] + (proposedY - params.y),
+                                loc[0] + (proposedX - params.x) + bar!!.width, loc[1] + (proposedY - params.y) + bar!!.height)
                             val blocked = (Session.canvas?.let { RectF.intersects(candidate,it) } == true) ||
                                 (Session.paletteWork?.let { RectF.intersects(candidate,it) } == true)
                             if (blocked) return@setOnTouchListener true
@@ -332,7 +328,7 @@ class DrawService : AccessibilityService() {
         val initial = if (isCanvas) Session.canvas else Session.palette
         val grid = if (isCanvas) Session.size else 0
 
-        val view = AreaSelectorView(this, title, accent, initial, grid, onResult = { result ->
+        val view = AreaSelectorView(this, title, accent, initial, grid) { result ->
             hideSelector()
             if (result != null) {
                 if (isCanvas) Session.canvas = RectF(result) else {
@@ -348,7 +344,7 @@ class DrawService : AccessibilityService() {
                 if (state == RunState.PAUSED) resetRun()
             }
             bar?.visibility = View.VISIBLE
-        })
+        }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -513,7 +509,7 @@ class DrawService : AccessibilityService() {
                 throw e
             } catch (e: Exception) {
                 Log.e("DrawService", "Drawing stopped by an exception", e)
-                val detail = generateSequence<Throwable>(e) { it.cause }
+                val detail = generateSequence(e) { it.cause }
                     .joinToString(" <- ") { cause ->
                         "${cause.javaClass.simpleName}: ${cause.message ?: "(tanpa pesan)"}"
                     }
