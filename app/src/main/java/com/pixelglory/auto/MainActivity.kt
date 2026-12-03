@@ -163,11 +163,13 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val progress = MaterialAlertDialogBuilder(this@MainActivity).setMessage("Menganalisis screenshot palet…").setCancelable(false).create()
             progress.show()
+            var decodedForDebug: Bitmap? = null
             try {
                 val decoded = withContext(Dispatchers.IO) {
                     val options = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888 }
                     contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
                 } ?: error("Gagal membaca screenshot.")
+                decodedForDebug = decoded
                 val real = android.graphics.Point()
                 @Suppress("DEPRECATION")
                 (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(real)
@@ -175,10 +177,76 @@ class MainActivity : AppCompatActivity() {
                 val result = withContext(Dispatchers.Default) { PaletteDetector.detect(decoded, sw, sh) }
                 progress.dismiss()
                 showPaletteDetectionPreview(decoded, result, sw, sh)
+            } catch (e: PaletteDetector.DetectionException) {
+                progress.dismiss()
+                showPaletteDetectionFailure(decodedForDebug, e)
             } catch (e: Exception) {
                 progress.dismiss()
                 MaterialAlertDialogBuilder(this@MainActivity).setTitle("Deteksi gagal")
                     .setMessage(e.message ?: e.javaClass.simpleName).setPositiveButton("OK", null).show()
+            }
+        }
+    }
+
+    private fun showPaletteDetectionFailure(bitmap: Bitmap?, error: PaletteDetector.DetectionException) {
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        if (bitmap != null) {
+            val image = ImageView(this).apply {
+                setImageBitmap(bitmap)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            val overlay = PaletteFailureOverlay(this, error.debugPoints, bitmap.width, bitmap.height)
+            val frame = android.widget.FrameLayout(this).apply {
+                addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
+                addView(overlay, android.widget.FrameLayout.LayoutParams(-1, -1))
+            }
+            content.addView(frame, android.widget.LinearLayout.LayoutParams(-1, (220 * resources.displayMetrics.density).toInt()))
+        }
+        val report = TextView(this).apply {
+            text = error.debugText
+            textSize = 11f
+            setTextIsSelectable(true)
+            setPadding(16, 12, 16, 12)
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(report) }
+        content.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Deteksi palet gagal")
+            .setMessage(error.message)
+            .setView(content)
+            .setNeutralButton("Salin teks debug") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PixelGlory palette debug", error.debugText))
+                Toast.makeText(this, "Teks debug disalin", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Tutup", null)
+            .show()
+    }
+
+    private class PaletteFailureOverlay(
+        context: android.content.Context,
+        private val points: List<PaletteDetector.DebugPoint>,
+        private val imageW: Int,
+        private val imageH: Int
+    ) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val scale = minOf(width.toFloat() / imageW, height.toFloat() / imageH)
+            val ox = (width - imageW * scale) / 2f
+            val oy = (height - imageH * scale) / 2f
+            points.forEach { point ->
+                val x = ox + point.x * scale
+                val y = oy + point.y * scale
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2f
+                paint.color = if (point.distance <= 8.0) 0xFF00E676.toInt() else 0xFFFF1744.toInt()
+                canvas.drawCircle(x, y, 5f, paint)
+                paint.style = Paint.Style.FILL
+                paint.textSize = 11f
+                canvas.drawText(point.index.toString(), x + 5f, y - 4f, paint)
             }
         }
     }
