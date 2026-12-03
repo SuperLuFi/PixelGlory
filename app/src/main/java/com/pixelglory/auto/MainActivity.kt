@@ -216,7 +216,8 @@ class MainActivity : AppCompatActivity() {
             super.onDraw(canvas)
             val scale = minOf(width.toFloat()/imageW, height.toFloat()/imageH)
             val ox=(width-imageW*scale)/2f; val oy=(height-imageH*scale)/2f
-            fun sx(x:Float)=ox+x*scale; fun sy(y:Float)=oy+y*scale
+            fun sx(x: Float) = ox + x * scale
+            fun sy(y: Float) = oy + y * scale
             paint.style=Paint.Style.STROKE; paint.strokeWidth=2f; paint.color=0xFF00E676.toInt()
             canvas.drawRect(sx(result.work.left),sy(result.work.top),sx(result.work.right),sy(result.work.bottom),paint)
             paint.style=Paint.Style.FILL; paint.textSize=12f; paint.color=0xFFFFEB3B.toInt()
