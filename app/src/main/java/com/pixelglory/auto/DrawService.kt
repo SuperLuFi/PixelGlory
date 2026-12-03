@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -387,7 +388,12 @@ class DrawService : AccessibilityService() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                toast("Berhenti: ${e.message}")
+                Log.e("DrawService", "Drawing stopped by an exception", e)
+                val detail = generateSequence(e) { it.cause }
+                    .joinToString(" <- ") { cause ->
+                        "${cause.javaClass.simpleName}: ${cause.message ?: "(tanpa pesan)"}"
+                    }
+                toast("Berhenti: $detail")
                 resetRun()
             }
         }
@@ -552,13 +558,10 @@ class DrawService : AccessibilityService() {
     private suspend fun endpointSeek(c: ExtendedCalibration, toBottom: Boolean) {
         val start = if (toBottom) c.bottomY else c.topY
         val end = if (toBottom) c.topY else c.bottomY
+        // Samakan dengan jalur Classic: tiga swipe mandiri, satu stroke per gesture.
         repeat(3) {
-            val points = (0..20).map { n ->
-                val t = n / 20f
-                c.dragX.toFloat() to (start + (end - start) * t).toFloat()
-            }
-            dispatchContinuous(points, 16L, 0L)
-            delay(40L)
+            swipe(c.dragX.toFloat(), start.toFloat(), c.dragX.toFloat(), end.toFloat(), 320L)
+            if (it < 2) delay(40L)
         }
         delay(1500L)
     }
@@ -567,44 +570,74 @@ class DrawService : AccessibilityService() {
         x1: Float, y1: Float, x2: Float, y2: Float,
         durationMs: Long, holdMs: Long, settleMs: Long, easeOut: Boolean
     ) {
-        val steps = max(10, (durationMs / 30L).toInt())
-        val points = (0..steps).map { i ->
-            val t = i.toDouble() / steps
-            val eased = if (easeOut && t > 2.0/3.0) {
-                val u = (t - 2.0/3.0) / (1.0/3.0)
-                2.0/3.0 + (1.0/3.0) * (1.0 - (1.0-u)*(1.0-u))
-            } else t
-            (x1 + (x2-x1)*eased.toFloat()) to (y1 + (y2-y1)*eased.toFloat())
+        require(Build.VERSION.SDK_INT >= 26) {
+            "Extended256 memerlukan Android API 26 atau lebih baru."
         }
-        dispatchContinuous(points, max(1L, durationMs / steps), holdMs)
+        require(durationMs >= 3L) { "Durasi drag harus minimal 3 ms." }
+
+        val startX = clampX(x1)
+        val startY = clampY(y1)
+        val endX = clampX(x2)
+        val endY = clampY(y2)
+
+        if (!easeOut) {
+            dispatchSingleStroke(
+                Path().apply { moveTo(startX, startY); lineTo(endX, endY) },
+                durationMs
+            )
+        } else {
+            val dx = endX - startX
+            val dy = endY - startY
+            val p2x = startX + dx * (2f / 3f)
+            val p2y = startY + dy * (2f / 3f)
+            val p5x = startX + dx * (5f / 6f)
+            val p5y = startY + dy * (5f / 6f)
+
+            // Jarak: 2/3, 1/6, 1/6. Durasi: 45%, 25%, 30%
+            // sehingga kecepatan turun pada tiap segmen (ease-out).
+            val d1 = max(1L, durationMs * 45L / 100L)
+            val d2 = max(1L, durationMs * 25L / 100L)
+            val d3 = max(1L, durationMs - d1 - d2)
+            var stroke = GestureDescription.StrokeDescription(
+                Path().apply { moveTo(startX, startY); lineTo(p2x, p2y) },
+                0L, d1, true
+            )
+            dispatchStroke(stroke)
+
+            stroke = stroke.continueStroke(
+                Path().apply { moveTo(p2x, p2y); lineTo(p5x, p5y) },
+                0L, d2, true
+            )
+            dispatchStroke(stroke)
+
+            stroke = stroke.continueStroke(
+                Path().apply { moveTo(p5x, p5y); lineTo(endX, endY) },
+                0L, d3, true
+            )
+            dispatchStroke(stroke)
+
+            val holdPath = Path().apply { moveTo(endX, endY); lineTo(endX, endY) }
+            stroke = stroke.continueStroke(holdPath, 0L, max(1L, holdMs), false)
+            dispatchStroke(stroke)
+        }
         delay(settleMs)
     }
 
-    /** One continuous finger contact composed of chained API-26+ strokes. */
-    private suspend fun dispatchContinuous(points: List<Pair<Float, Float>>, segmentMs: Long, holdMs: Long) {
-        require(Build.VERSION.SDK_INT >= 26) { "Extended256 memerlukan Android API 26 atau lebih baru." }
-        require(points.size >= 2)
-        val safe = points.map { clampX(it.first) to clampY(it.second) }
+    /** Kirim satu stroke saja dalam satu GestureDescription. */
+    private suspend fun dispatchStroke(stroke: GestureDescription.StrokeDescription) {
         val builder = GestureDescription.Builder()
-        val first = GestureDescription.StrokeDescription(
-            Path().apply { moveTo(safe[0].first, safe[0].second); lineTo(safe[1].first, safe[1].second) },
-            0L, segmentMs, true
-        )
-        builder.addStroke(first)
-        var stroke = first
-        for (i in 2 until safe.size) {
-            val path = Path().apply {
-                moveTo(safe[i-1].first, safe[i-1].second)
-                lineTo(safe[i].first, safe[i].second)
-            }
-            stroke = stroke.continueStroke(path, (i-1) * segmentMs, segmentMs, true)
-            builder.addStroke(stroke)
+        val strokeCount = 1
+        require(strokeCount <= GestureDescription.getMaxStrokeCount()) {
+            "Jumlah stroke ($strokeCount) melebihi batas Android " +
+                GestureDescription.getMaxStrokeCount() + "."
         }
-        val last = safe.last()
-        val holdPath = Path().apply { moveTo(last.first, last.second); lineTo(last.first, last.second) }
-        stroke = stroke.continueStroke(holdPath, (safe.size - 1) * segmentMs, max(1L, holdMs), false)
         builder.addStroke(stroke)
         dispatchGestureOrThrow(builder.build())
+    }
+
+    private suspend fun dispatchSingleStroke(path: Path, durationMs: Long) {
+        val stroke = GestureDescription.StrokeDescription(path, 0L, max(1L, durationMs))
+        dispatchStroke(stroke)
     }
 
     private suspend fun dispatchTapOrThrow(x: Float, y: Float, holdMs: Long) {
