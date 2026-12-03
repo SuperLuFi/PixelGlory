@@ -220,13 +220,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun showCanvasDetectionPreview(bitmap: Bitmap, result: CanvasDetector.Result) {
         val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER }
-        val overlay = CanvasDetectionOverlay(this, result.bounds, bitmap.width, bitmap.height)
+        val overlay = CanvasDetectionOverlay(this, result.bounds, result.gridSize, bitmap.width, bitmap.height)
         val frame = android.widget.FrameLayout(this).apply {
             addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
             addView(overlay, android.widget.FrameLayout.LayoutParams(-1, -1))
         }
         val summary = TextView(this).apply {
-            text = "Batas grid terdeteksi\nX=${"%.1f".format(result.bounds.left)}–${"%.1f".format(result.bounds.right)}  Y=${"%.1f".format(result.bounds.top)}–${"%.1f".format(result.bounds.bottom)}\nUkuran kandidat=${result.width.toInt()}×${result.height.toInt()}  selisih rasio=${"%.1f".format(result.aspectError * 100)}%\n\nTahap ini hanya preview. Belum mengubah kalibrasi atau mengaktifkan auto-drawing."
+            text = "Grid ${result.gridSize}×${result.gridSize} terdeteksi\nBounds: (${result.bounds.left.toInt()}, ${result.bounds.top.toInt()}) – (${result.bounds.right.toInt()}, ${result.bounds.bottom.toInt()})\nCanvas=${result.width.toInt()}×${result.height.toInt()}  selisih rasio=${"%.2f".format(result.aspectError * 100)}%\nPitch=${"%.2f".format(result.periodX)}×${"%.2f".format(result.periodY)} px\nSkor N16=${"%.3f".format(result.score16)}  N32=${"%.3f".format(result.score32)}  N64=${"%.3f".format(result.score64)}  N128=${"%.3f".format(result.score128)}\nBar bawah=${result.bottomBar}\nBar kanan=${result.rightBar}\n\nPreview saja; kalibrasi palet dan auto-drawing tidak diubah."
             setPadding(24, 16, 24, 16)
         }
         val content = android.widget.LinearLayout(this).apply {
@@ -238,7 +238,7 @@ class MainActivity : AppCompatActivity() {
             .setView(content).setPositiveButton("Tutup", null).show()
     }
 
-    private class CanvasDetectionOverlay(context: android.content.Context, private val bounds: RectF,
+    private class CanvasDetectionOverlay(context: android.content.Context, private val bounds: RectF, private val gridSize: Int,
                                          private val imageW: Int, private val imageH: Int) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas: Canvas) {
@@ -250,6 +250,11 @@ class MainActivity : AppCompatActivity() {
             val t = oy + bounds.top * scale; val b = oy + bounds.bottom * scale
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = 0xFF00E676.toInt()
             canvas.drawRect(l, t, r, b, paint)
+            paint.color = 0x99FFFFFF.toInt(); paint.strokeWidth = 1f
+            for(i in 1 until gridSize){
+                val x=l+(r-l)*i/gridSize; val y=t+(b-t)*i/gridSize
+                canvas.drawLine(x,t,x,b,paint); canvas.drawLine(l,y,r,y,paint)
+            }
             paint.style = Paint.Style.FILL; paint.color = 0xFFFFEB3B.toInt()
             listOf(l to t, r to t, l to b, r to b).forEach { (x, y) -> canvas.drawCircle(x, y, 7f, paint) }
         }
