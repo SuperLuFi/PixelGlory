@@ -90,6 +90,9 @@ class MainActivity : AppCompatActivity() {
     private val pickPaletteScreenshot = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) detectPaletteFromScreenshot(uri)
     }
+    private val pickCanvasScreenshot = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) detectCanvasFromScreenshot(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,6 +148,11 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Deteksi palet hanya untuk Extended256", Toast.LENGTH_SHORT).show()
             } else pickPaletteScreenshot.launch(arrayOf("image/*"))
         }
+        findViewById<MaterialButton>(R.id.btnDetectCanvas).setOnClickListener {
+            if (Session.paletteMode != PaletteMode.EXTENDED256) {
+                Toast.makeText(this, "Deteksi canvas hanya untuk Extended256", Toast.LENGTH_SHORT).show()
+            } else pickCanvasScreenshot.launch(arrayOf("image/*"))
+        }
         findViewById<MaterialButton>(R.id.btnStart).setOnClickListener { startDrawing() }
         findViewById<MaterialButton>(R.id.btnStop).setOnClickListener { stopDrawing() }
         findViewById<MaterialButton>(R.id.btnReset).setOnClickListener { resetImage() }
@@ -185,6 +193,65 @@ class MainActivity : AppCompatActivity() {
                 MaterialAlertDialogBuilder(this@MainActivity).setTitle("Deteksi gagal")
                     .setMessage(e.message ?: e.javaClass.simpleName).setPositiveButton("OK", null).show()
             }
+        }
+    }
+
+    private fun detectCanvasFromScreenshot(uri: Uri) {
+        lifecycleScope.launch {
+            val progress = MaterialAlertDialogBuilder(this@MainActivity)
+                .setMessage("Menganalisis batas grid canvas…").setCancelable(false).create()
+            progress.show()
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    val options = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                } ?: error("Gagal membaca screenshot.")
+                val result = withContext(Dispatchers.Default) { CanvasDetector.detect(bitmap) }
+                progress.dismiss()
+                showCanvasDetectionPreview(bitmap, result)
+            } catch (e: Exception) {
+                progress.dismiss()
+                MaterialAlertDialogBuilder(this@MainActivity).setTitle("Deteksi canvas gagal")
+                    .setMessage((e as? CanvasDetector.DetectionException)?.let { it.message + "\n\n" + it.debug } ?: (e.message ?: e.javaClass.simpleName))
+                    .setPositiveButton("OK", null).show()
+            }
+        }
+    }
+
+    private fun showCanvasDetectionPreview(bitmap: Bitmap, result: CanvasDetector.Result) {
+        val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER }
+        val overlay = CanvasDetectionOverlay(this, result.bounds, bitmap.width, bitmap.height)
+        val frame = android.widget.FrameLayout(this).apply {
+            addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(overlay, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        val summary = TextView(this).apply {
+            text = "Batas grid terdeteksi\nX=${"%.1f".format(result.bounds.left)}–${"%.1f".format(result.bounds.right)}  Y=${"%.1f".format(result.bounds.top)}–${"%.1f".format(result.bounds.bottom)}\nUkuran kandidat=${result.width.toInt()}×${result.height.toInt()}  selisih rasio=${"%.1f".format(result.aspectError * 100)}%\n\nTahap ini hanya preview. Belum mengubah kalibrasi atau mengaktifkan auto-drawing."
+            setPadding(24, 16, 24, 16)
+        }
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(frame, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(summary)
+        }
+        MaterialAlertDialogBuilder(this).setTitle("Preview deteksi batas grid")
+            .setView(content).setPositiveButton("Tutup", null).show()
+    }
+
+    private class CanvasDetectionOverlay(context: android.content.Context, private val bounds: RectF,
+                                         private val imageW: Int, private val imageH: Int) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val scale = minOf(width.toFloat() / imageW, height.toFloat() / imageH)
+            val ox = (width - imageW * scale) / 2f
+            val oy = (height - imageH * scale) / 2f
+            val l = ox + bounds.left * scale; val r = ox + bounds.right * scale
+            val t = oy + bounds.top * scale; val b = oy + bounds.bottom * scale
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = 0xFF00E676.toInt()
+            canvas.drawRect(l, t, r, b, paint)
+            paint.style = Paint.Style.FILL; paint.color = 0xFFFFEB3B.toInt()
+            listOf(l to t, r to t, l to b, r to b).forEach { (x, y) -> canvas.drawCircle(x, y, 7f, paint) }
         }
     }
 

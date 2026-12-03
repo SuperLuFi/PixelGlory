@@ -207,6 +207,14 @@
                             android:layout_marginTop="8dp"
                             android:text="Deteksi palet dari screenshot" />
 
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnDetectCanvas"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Deteksi batas grid canvas (preview)" />
+
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
