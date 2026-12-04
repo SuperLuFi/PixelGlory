@@ -439,7 +439,7 @@
                                 android:id="@+id/swDrawDrag"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Gambar dengan seret (garis sewarna sekali tarik)" />
+                                android:text="Gambar dengan seret (garis/bidang panjang sekali sentuh)" />
                         </LinearLayout>
 
                         <TextView

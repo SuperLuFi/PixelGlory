@@ -41,9 +41,8 @@ data class ExtendedAction(
     val y: Float = 0f,
     val colorIndex: Int = -1,
     val pixelIndex: Int = -1,
-    // Khusus aksi LINE: titik akhir seretan dan jumlah piksel yang dilewati.
-    val x2: Float = 0f,
-    val y2: Float = 0f,
+    // Khusus aksi DRAG: titik belok setelah (x, y) dan panjang lintasan dalam sel.
+    val path: List<Pair<Float, Float>> = emptyList(),
     val length: Int = 1
 )
 
@@ -112,40 +111,66 @@ object ExtendedPlanner {
         return out
     }
 
-    /** Garis lurus piksel sewarna: dari [start] sampai [end], sebanyak [length] piksel. */
-    data class Segment(val start: Int, val end: Int, val length: Int)
-
-    /** Panjang minimal agar diseret; garis lebih pendek diketuk satu per satu. */
-    private const val MIN_DRAG = 3
+    /**
+     * Satu kali sentuhan: [points] adalah indeks piksel titik awal dan titik belok,
+     * [cells] semua piksel yang terisi, [travel] panjang lintasan dalam sel.
+     */
+    data class Shape(val points: List<Int>, val cells: List<Int>, val travel: Int)
 
     /**
-     * Pecah piksel satu warna menjadi garis mendatar/tegak. Setiap piksel masuk tepat
-     * satu segmen dan garis tidak pernah melewati piksel warna lain.
+     * Game mengabaikan seretan yang jaraknya pendek (terukur di HP: sekitar 3-4 sel
+     * kanvas 64 hampir selalu gagal, 8 sel ke atas selalu berhasil). Karena itu sisi
+     * panjang sebuah seretan harus menempuh minimal jarak ini dalam piksel layar.
      */
-    fun segments(pixels: List<Int>, size: Int): List<Segment> {
+    private const val MIN_DRAG_PX = 75.0
+    private const val MAX_AREA = 256
+
+    fun minDragCells(cellPx: Double): Int = ceil(MIN_DRAG_PX / cellPx).toInt() + 1
+
+    /**
+     * Pecah piksel satu warna menjadi persegi/garis (diisi zig-zag sekali sentuh) dan
+     * ketukan tunggal. Setiap piksel masuk tepat satu bentuk; lintasan tidak keluar persegi.
+     */
+    fun shapes(pixels: List<Int>, size: Int, minLong: Int): List<Shape> {
         val left = pixels.toSortedSet()
-        val out = mutableListOf<Segment>()
+        val out = mutableListOf<Shape>()
         while (left.isNotEmpty()) {
             val p = left.first()
-            var across = 1
-            while (p % size + across < size && (p + across) in left) across++
-            var down = 1
-            while ((p + down * size) in left) down++
-            val step = if (across >= down) 1 else size
-            val length = maxOf(across, down)
-            if (length >= MIN_DRAG) {
-                for (k in 0 until length) left.remove(p + k * step)
-                out += Segment(p, p + (length - 1) * step, length)
-            } else {
-                left.remove(p)
-                out += Segment(p, p, 1)
+            var bestW = 1
+            var bestH = 1
+            var width = size - p % size
+            var h = 1
+            while (width > 0 && p / size + h <= size) {
+                var run = 0
+                while (run < width && (p + (h - 1) * size + run) in left) run++
+                width = run
+                val w = minOf(width, MAX_AREA / h)
+                if (w > 0 && maxOf(w, h) >= minLong && w * h > bestW * bestH) { bestW = w; bestH = h }
+                h++
             }
+            val cells = ArrayList<Int>(bestW * bestH)
+            for (r in 0 until bestH) for (c in 0 until bestW) cells += p + r * size + c
+            left.removeAll(cells.toSet())
+            if (cells.size == 1) { out += Shape(listOf(p), cells, 0); continue }
+            // Sapuan mengikuti sisi panjang, bolak-balik, pindah baris di tepi persegi.
+            val horizontal = bestW >= bestH
+            val long = if (horizontal) bestW else bestH
+            val short = if (horizontal) bestH else bestW
+            val alongStep = if (horizontal) 1 else size
+            val acrossStep = if (horizontal) size else 1
+            val points = mutableListOf<Int>()
+            for (line in 0 until short) {
+                val a = p + line * acrossStep
+                val b = a + (long - 1) * alongStep
+                if (line % 2 == 0) { points += a; points += b } else { points += b; points += a }
+            }
+            out += Shape(points, cells, long * short - 1)
         }
         return out
     }
 
-    /** Lama satu seretan di canvas, sebanding jumlah piksel agar tidak ada yang terlewat. */
-    fun lineDurationMs(length: Int): Long = maxOf(150L, length * 35L)
+    /** Lama satu seretan, sebanding panjang lintasan. Android membatasi maksimal 60 detik. */
+    fun dragDurationMs(travel: Int): Long = (travel * 40L).coerceIn(300L, 50000L)
 
     fun generateQueue(indices: IntArray, size: Int, canvas: RectF, c: ExtendedCalibration,
         drag: Boolean = false): List<ExtendedAction> {
@@ -170,11 +195,18 @@ object ExtendedPlanner {
                 val sy = canvas.height() / size
                 fun px(pixel: Int) = canvas.left + sx * (pixel % size) + sx * .5f
                 fun py(pixel: Int) = canvas.top + sy * (pixel / size) + sy * .5f
-                val parts = if (drag) segments(pixels, size) else pixels.map { Segment(it, it, 1) }
-                for (part in parts) {
-                    out += ExtendedAction(if (part.length > 1) "LINE" else "PIXEL", page,
-                        px(part.start), py(part.start), color, part.start,
-                        px(part.end), py(part.end), part.length)
+                if (drag) {
+                    for (shape in shapes(pixels, size, minDragCells(minOf(sx, sy).toDouble()))) {
+                        val first = shape.points.first()
+                        if (shape.travel == 0) {
+                            out += ExtendedAction("PIXEL", page, px(first), py(first), color, first)
+                        } else {
+                            out += ExtendedAction("DRAG", page, px(first), py(first), color, first,
+                                shape.points.drop(1).map { px(it) to py(it) }, shape.travel)
+                        }
+                    }
+                } else {
+                    for (pixel in pixels) out += ExtendedAction("PIXEL", page, px(pixel), py(pixel), color, pixel)
                 }
             }
         }
@@ -204,10 +236,10 @@ object ExtendedPlanner {
         if (drag) {
             val size = kotlin.math.sqrt(indices.size.toDouble()).toInt()
             paint = indices.indices.filter { indices[it] >= 0 }.groupBy { indices[it] }.values.sumOf { pixels ->
-                segments(pixels, size).sumOf { part ->
-                    if (part.length == 1) 2 * clickCycle + speed
-                    // seretan + satu ketukan penutup di ujung garis
-                    else 2 * clickCycle + lineDurationMs(part.length) / 1000.0 - clickHold / 1000.0 + speed
+                shapes(pixels, size, minDragCells(715.0 / size)).sumOf { shape ->
+                    if (shape.travel == 0) 2 * clickCycle + speed
+                    // seretan + satu ketukan penutup di ujung lintasan
+                    else 2 * clickCycle + dragDurationMs(shape.travel) / 1000.0 - clickHold / 1000.0 + speed
                 }
             }
         }

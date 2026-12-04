@@ -452,11 +452,12 @@ class DrawService : AccessibilityService() {
                         delay((Session.speedSeconds * 1000.0).toLong())
                     }
                 }
-                "LINE" -> {
+                "DRAG" -> {
                     if (!Session.extendedTestMode) {
                         dragCanvasSafe(item, moveSettle, afterRelease)
-                        // Ketuk ujung garis supaya piksel terakhir pasti terisi.
-                        clickCanvasSafe(item.x2, item.y2, moveSettle, clickHold, afterRelease)
+                        // Ketuk ujung lintasan supaya piksel terakhir pasti terisi.
+                        val end = item.path.last()
+                        clickCanvasSafe(end.first, end.second, moveSettle, clickHold, afterRelease)
                         delay((Session.speedSeconds * 1000.0).toLong())
                     }
                 }
@@ -550,12 +551,15 @@ class DrawService : AccessibilityService() {
 
     private suspend fun dragCanvasSafe(a: ExtendedAction, moveSettle: Long, afterRelease: Long) {
         val canvas = Session.canvas ?: error("Area canvas belum tersedia.")
-        require(canvas.contains(a.x, a.y) && canvas.contains(a.x2, a.y2)) { "Seretan keluar dari area canvas." }
+        require(canvas.contains(a.x, a.y) && a.path.all { canvas.contains(it.first, it.second) }) {
+            "Seretan keluar dari area canvas."
+        }
         delay(moveSettle)
-        dispatchSingleStroke(
-            Path().apply { moveTo(clampX(a.x), clampY(a.y)); lineTo(clampX(a.x2), clampY(a.y2)) },
-            ExtendedPlanner.lineDurationMs(a.length)
-        )
+        val path = Path().apply {
+            moveTo(clampX(a.x), clampY(a.y))
+            for ((x, y) in a.path) lineTo(clampX(x), clampY(y))
+        }
+        dispatchSingleStroke(path, ExtendedPlanner.dragDurationMs(a.length))
         delay(afterRelease)
     }
 
