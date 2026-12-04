@@ -129,10 +129,6 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) detectScreen(uri)
     }
 
-    override fun onResume() {
-        super.onResume()
-        findViewById<MaterialSwitch>(R.id.swAmoled)?.isEnabled = isEffectiveDark()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // PixelGloryApp sudah memuat preferensi dan menetapkan DayNight sebelum Activity dibuat.
@@ -265,6 +261,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        findViewById<MaterialSwitch>(R.id.swAmoled)?.isEnabled = isEffectiveDark()
         updateStatus()
     }
 
