@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -26,6 +27,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
@@ -416,15 +418,12 @@ class DrawService : AccessibilityService() {
         val q = extendedQueue
         val calibration = extendedCalibration ?: error("Kalibrasi Extended256 belum tersedia.")
         val total = q.size
-        var currentPage = 0
         var i = 0
+        var lastColor = -1
+        val dragger = PaletteScroll.Dragger(calibration)
         val moveSettle = Session.extendedMoveSettleMs
         val clickHold = Session.extendedClickHoldMs
         val afterRelease = Session.extendedAfterReleaseMs
-        val dragHold = Session.extendedDragHoldMs
-        val dragSettle = Session.extendedDragSettleMs
-        val dragDuration = Session.extendedDragDurationMs
-        val scrollDelay = Session.extendedScrollDelayMs
 
         if (q.isEmpty()) return
         while (i < total) {
@@ -435,29 +434,14 @@ class DrawService : AccessibilityService() {
                 while (pauseFlag) delay(50)
                 state = RunState.RUNNING
                 refreshPlayButton()
-                resyncExtended(q, i, calibration, currentPage, moveSettle, clickHold, afterRelease,
-                    dragHold, dragSettle, dragDuration, scrollDelay)
-                currentPage = q.take(i).lastOrNull { it.kind == "PAGE" }?.page
-                    ?: q.take(i).lastOrNull { it.kind == "RESET_BOTTOM" }?.let { 7 }
-                    ?: 0
+                // Palet mungkin digeser saat jeda: cari dan pilih ulang warna terakhir.
+                if (lastColor >= 0) selectColor(calibration, dragger, lastColor)
             }
             val item = q[i]
             when (item.kind) {
-                "RESET_TOP" -> { endpointSeek(calibration, toBottom = false); currentPage = 0 }
-                "RESET_BOTTOM" -> { endpointSeek(calibration, toBottom = true); currentPage = kotlin.math.ceil(49.0 / calibration.rowsPerPage).toInt() }
-                "PAGE" -> {
-                    val delta = item.page - currentPage
-                    if (delta != 0) {
-                        val oldRows = minOf(currentPage * calibration.rowsPerPage, 49)
-                        val newRows = minOf(item.page * calibration.rowsPerPage, 49)
-                        Log.d("Scroll", "halaman $currentPage -> ${item.page}, geser ${newRows - oldRows} baris, comp=${Session.extendedScrollCompPx}px")
-                        controlledPageShift(calibration, newRows - oldRows, dragDuration, dragHold, dragSettle, scrollDelay, Session.extendedEaseOut)
-                    }
-                    currentPage = item.page
-                }
                 "COLOR" -> {
-                    clickSafe(item.x, item.y, moveSettle, clickHold, afterRelease)
-                    clickSafe(item.x, item.y, moveSettle, clickHold, afterRelease)
+                    selectColor(calibration, dragger, item.colorIndex)
+                    lastColor = item.colorIndex
                     delay(max(40.0, Session.speedSeconds * 700.0).toLong())
                 }
                 "PIXEL" -> {
@@ -467,6 +451,7 @@ class DrawService : AccessibilityService() {
                         delay((Session.speedSeconds * 1000.0).toLong())
                     }
                 }
+                // PAGE/RESET tidak perlu aksi: posisi palet dibaca langsung dari layar.
             }
             i++
             resumeIndex = i
@@ -474,28 +459,71 @@ class DrawService : AccessibilityService() {
         }
     }
 
-    private suspend fun resyncExtended(
-        q: List<ExtendedAction>, upto: Int, c: ExtendedCalibration, page: Int,
-        moveSettle: Long, clickHold: Long, afterRelease: Long,
-        dragHold: Long, dragSettle: Long, dragDuration: Long, scrollDelay: Long
-    ) {
-        var targetPage = page
-        var lastColor: ExtendedAction? = null
-        for (k in 0 until upto) {
-            val a = q[k]
-            when (a.kind) {
-                "RESET_TOP" -> targetPage = 0
-                "RESET_BOTTOM" -> targetPage = kotlin.math.ceil(49.0 / c.rowsPerPage).toInt()
-                "PAGE" -> targetPage = a.page
-                "COLOR" -> lastColor = a
+    /** Baca posisi palet, geser sampai warna terlihat, lalu ketuk. */
+    private suspend fun selectColor(c: ExtendedCalibration, dragger: PaletteScroll.Dragger, index: Int) {
+        var scroll = readPaletteScroll(c)
+        var stuck = 0
+        var attempts = 0
+        var point = PaletteScroll.tapPoint(c, index, scroll)
+        while (point == null) {
+            check(attempts++ < 40 && stuck < 4) {
+                "Palet tidak bisa digeser ke warna $index (posisi baris ${"%.1f".format(scroll)})."
             }
+            val distance = dragger.distanceFor(index, scroll)
+            val from = (c.workArea.centerY() + distance / 2.0).toFloat()
+            val to = (c.workArea.centerY() - distance / 2.0).toFloat()
+            val x = c.dragX.toFloat()
+            controlledDrag(x, from, x, to, Session.extendedDragDurationMs, Session.extendedDragHoldMs,
+                Session.extendedDragSettleMs, Session.extendedEaseOut)
+            delay(Session.extendedScrollDelayMs)
+            val now = readPaletteScroll(c)
+            dragger.learn(distance, now - scroll)
+            stuck = if (abs(now - scroll) < 0.1) stuck + 1 else 0
+            scroll = now
+            point = PaletteScroll.tapPoint(c, index, scroll)
         }
-        endpointSeek(c, false)
-        val targetRows = minOf(targetPage * c.rowsPerPage, 49)
-        if (targetRows > 0) controlledPageShift(c, targetRows, dragDuration, dragHold, dragSettle, scrollDelay, Session.extendedEaseOut)
-        lastColor?.let {
-            clickSafe(it.x, it.y, moveSettle, clickHold, afterRelease)
-            clickSafe(it.x, it.y, moveSettle, clickHold, afterRelease)
+        val tapAt = point
+        repeat(2) {
+            clickSafe(tapAt.first, tapAt.second, Session.extendedMoveSettleMs,
+                Session.extendedClickHoldMs, Session.extendedAfterReleaseMs)
+        }
+    }
+
+    private suspend fun readPaletteScroll(c: ExtendedCalibration): Double {
+        repeat(4) {
+            val shot = captureScreen()
+            if (shot != null) {
+                val reading = try {
+                    check(shot.width == c.screenWidth && shot.height == c.screenHeight) {
+                        "Ukuran layar ${shot.width}x${shot.height} beda dengan screenshot " +
+                            "${c.screenWidth}x${c.screenHeight}. Upload ulang screenshot."
+                    }
+                    withContext(Dispatchers.Default) { PaletteScroll.read(c) { x, y -> shot.getPixel(x, y) } }
+                } finally { shot.recycle() }
+                if (reading != null) return reading.scroll
+            }
+            delay(700)
+        }
+        error("Palet tidak terbaca dari layar. Pastikan palet terlihat dan tidak tertutup. " +
+            "Jika baru update, matikan lalu aktifkan lagi layanan aksesibilitas.")
+    }
+
+    private suspend fun captureScreen(): Bitmap? {
+        check(Build.VERSION.SDK_INT >= 30) { "Mode 256 warna memerlukan Android 11 atau lebih baru." }
+        return suspendCancellableCoroutine { cont ->
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    val buffer = screenshot.hardwareBuffer
+                    val bitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                        ?.copy(Bitmap.Config.ARGB_8888, false)
+                    buffer.close()
+                    if (cont.isActive) cont.resume(bitmap)
+                }
+                override fun onFailure(errorCode: Int) {
+                    Log.w("DrawService", "takeScreenshot gagal: $errorCode")
+                    if (cont.isActive) cont.resume(null)
+                }
+            })
         }
     }
 
@@ -515,58 +543,6 @@ class DrawService : AccessibilityService() {
         val canvas = Session.canvas ?: error("Area canvas belum tersedia.")
         require(canvas.contains(x,y)) { "Ketukan canvas berada di luar area canvas." }
         delay(moveSettle); dispatchTapOrThrow(x,y,clickHold); delay(afterRelease)
-    }
-
-    private suspend fun controlledPageShift(
-        c: ExtendedCalibration, rowDelta: Int,
-        durationMs: Long, holdMs: Long, settleMs: Long, scrollDelayMs: Long, easeOut: Boolean
-    ) {
-        if (rowDelta == 0) return
-        // Pecah perpindahan menjadi segmen maksimal N baris. Jumlah segmen
-        // tetap menjumlah tepat ke rowDelta; dipakai sama oleh navigasi dan resume.
-        var remaining = kotlin.math.abs(rowDelta)
-        val direction = if (rowDelta > 0) 1 else -1
-        val maxRows = c.rowsPerPage.coerceAtLeast(1)
-        while (remaining > 0) {
-            val rows = minOf(remaining, maxRows)
-            val rect = c.workArea
-            val margin = 25f
-            val centerY = rect.centerY()
-            val totalDistance = rows * c.pitchY
-            // Tiap drag kehilangan sebagian jarak (ambang geser game). comp > 0 = jari digeser lebih jauh.
-            val perDrag = (totalDistance / 2.0 + Session.extendedScrollCompPx).coerceAtLeast(10.0)
-            val offset = (perDrag / 2.0).toFloat()
-            val upper = centerY - offset
-            val lower = centerY + offset
-            require(rect.left + margin <= c.dragX && c.dragX <= rect.right - margin &&
-                upper >= rect.top + margin && lower <= rect.bottom - margin) {
-                "Drag Extended256 tidak muat di dalam kotak palet dengan margin 25 px."
-            }
-            val from = if (direction > 0) lower else upper
-            val to = if (direction > 0) upper else lower
-            repeat(2) {
-                controlledDrag(c.dragX.toFloat(), from, c.dragX.toFloat(), to, durationMs, holdMs, settleMs, easeOut)
-                delay(scrollDelayMs)
-            }
-            remaining -= rows
-        }
-    }
-
-    private suspend fun endpointSeek(c: ExtendedCalibration, toBottom: Boolean) {
-        val start = if (toBottom) c.bottomY else c.topY
-        val end = if (toBottom) c.topY else c.bottomY
-        val usable = (c.workArea.height() - 50f).coerceAtLeast(1f).toDouble()
-        val required = kotlin.math.ceil((49.0 * c.pitchY) / usable).toInt().coerceAtLeast(1)
-        repeat(required) { pass ->
-            dispatchSingleStroke(
-                Path().apply {
-                    moveTo(clampX(c.dragX.toFloat()), clampY(start.toFloat()))
-                    lineTo(clampX(c.dragX.toFloat()), clampY(end.toFloat()))
-                }, 320L
-            )
-            if (pass < required - 1) delay(40L)
-        }
-        delay(1500L)
     }
 
     private suspend fun controlledDrag(

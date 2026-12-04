@@ -31,7 +31,6 @@ object Session {
     @Volatile var extendedDragDurationMs: Long = 900
     @Volatile var extendedScrollDelayMs: Long = 600
     @Volatile var extendedEaseOut: Boolean = true
-    @Volatile var extendedScrollCompPx: Float = 0f
     var lastImageUri: String = ""
 
     // Area layar (piksel fisik). null = belum diatur.
@@ -70,7 +69,6 @@ object Session {
         extendedDragDurationMs = p.getLong("extDragDuration", 900L).coerceIn(200L, 3000L)
         extendedScrollDelayMs = p.getLong("extScrollDelay", 600L).coerceIn(0L, 3000L)
         extendedEaseOut = p.getBoolean("extEaseOut", true)
-        extendedScrollCompPx = p.getFloat("extScrollComp", 0f).coerceIn(-40f, 80f)
         lastImageUri = p.getString("lastImageUri", "") ?: ""
         canvas = readRect(p, "canvas")
         palette = readRect(p, "palette")
@@ -106,7 +104,6 @@ object Session {
             putLong("extDragDuration", extendedDragDurationMs)
             putLong("extScrollDelay", extendedScrollDelayMs)
             putBoolean("extEaseOut", extendedEaseOut)
-            putFloat("extScrollComp", extendedScrollCompPx)
             putString("lastImageUri", lastImageUri)
             writeRect(this, "canvas", canvas)
             writeRect(this, "palette", palette)

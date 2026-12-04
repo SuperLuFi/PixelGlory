@@ -62,7 +62,7 @@ object ExtendedPlanner {
         return count
     }
 
-    private fun rowColumn(index: Int): Pair<Int, Int> {
+    internal fun rowColumn(index: Int): Pair<Int, Int> {
         require(index in 0..255) { "Indeks warna Extended256 di luar 0..255." }
         if (index < 245) {
             val local = index % 35

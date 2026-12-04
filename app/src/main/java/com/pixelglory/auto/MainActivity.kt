@@ -69,8 +69,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sliderDither: Slider
     private lateinit var sliderSpeed: Slider
     private lateinit var sliderDelay: Slider
-    private lateinit var sliderScrollComp: Slider
-    private lateinit var lblScrollComp: TextView
     private lateinit var swAutoResize: MaterialSwitch
     private lateinit var lblSpeed: TextView
     private lateinit var lblDelay: TextView
@@ -136,7 +134,6 @@ class MainActivity : AppCompatActivity() {
         setupSpinner(spMetric, R.array.matching_metrics)
         setupSpinner(spSampling, R.array.samplings)
         setupSpinner(spCrop, R.array.crops)
-        addScrollCompControl()
         bindFromSession()
         wireListeners()
 
@@ -355,26 +352,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ pengaturan
-    /** Slider kompensasi gulir, disisipkan tepat di bawah switch "Mode tes". */
-    private fun addScrollCompControl() {
-        val parent = swExtendedTest.parent as ViewGroup
-        val at = parent.indexOfChild(swExtendedTest) + 1
-        lblScrollComp = TextView(this).apply {
-            setTextColor(lblSpeed.textColors)
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, lblSpeed.textSize)
-        }
-        sliderScrollComp = Slider(this).apply {
-            valueFrom = -40f
-            valueTo = 80f
-            stepSize = 1f
-        }
-        val lp = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-        parent.addView(lblScrollComp, at, lp)
-        parent.addView(sliderScrollComp, at + 1, lp)
-    }
-
     private fun bindFromSession() {
         binding = true
         toggleSize.check(
@@ -396,7 +373,6 @@ class MainActivity : AppCompatActivity() {
         sliderDragSettle.value = Session.extendedDragSettleMs.toFloat()
         swEaseOut.isChecked = Session.extendedEaseOut
         swExtendedTest.isChecked = Session.extendedTestMode
-        sliderScrollComp.value = Math.round(Session.extendedScrollCompPx.coerceIn(-40f, 80f)).toFloat()
         spSampling.setSelection(Session.sampling.ordinal)
         spCrop.setSelection(Session.cropMode.ordinal)
         swAutoResize.isChecked = Session.autoResize
@@ -416,7 +392,6 @@ class MainActivity : AppCompatActivity() {
         rowCrop.visibility = if (Session.autoResize) View.VISIBLE else View.GONE
         lblSpeed.text = "Jeda antar ketukan: ${"%.2f".format(Session.speedSeconds)} dtk"
         lblDelay.text = "Hitung mundur sebelum mulai: ${"%.1f".format(Session.startDelaySeconds)} dtk"
-        lblScrollComp.text = "Kompensasi gulir per drag: ${Session.extendedScrollCompPx.toInt()} px"
     }
 
     private fun wireListeners() {
@@ -501,12 +476,6 @@ class MainActivity : AppCompatActivity() {
             if (binding) return@addOnChangeListener
             Session.startDelaySeconds = value.toDouble()
             changed()
-        }
-        sliderScrollComp.addOnChangeListener { _, value, _ ->
-            if (binding) return@addOnChangeListener
-            Session.extendedScrollCompPx = value
-            updateLabels()
-            Session.save(this)
         }
     }
 
