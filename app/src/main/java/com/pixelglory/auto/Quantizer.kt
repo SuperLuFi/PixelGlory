@@ -216,9 +216,12 @@ object Quantizer {
                             weightSum += weights[j]
                         }
                         if (weightSum > 1e-9) {
+                            // Jangan normalisasi ulang setelah edge gating. Bobot Floyd–Steinberg
+                            // asli berjumlah <= 1; renormalisasi membuat seluruh error dipaksa
+                            // masuk ke satu-dua tetangga saat melewati tepi, memicu bercak/noise.
                             for (j in neighbors.indices) {
                                 val ni = neighbors[j].index
-                                val f = weights[j] / weightSum
+                                val f = weights[j]
                                 r[ni] += er * f
                                 g[ni] += eg * f
                                 b[ni] += eb * f

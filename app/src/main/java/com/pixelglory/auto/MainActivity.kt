@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private var binding = false // true saat mengisi kontrol dari Session (hindari efek berantai)
     private var floatPreview: ImageView? = null
     private var previewHolding = false
+    private var activePreviewAnchor: View? = null
     private var lastPreview: Bitmap? = null
 
     private lateinit var imgOriginal: SquareImageView
@@ -507,9 +508,13 @@ class MainActivity : AppCompatActivity() {
                 R.id.size128 -> 128
                 else -> 32
             }
-            if (newSize == 128 && Session.zoom == null) { confirm128(); return@addOnButtonCheckedListener }
+            // Ukuran konversi tidak boleh bergantung pada kalibrasi layar game.
+            // Zoom 200% hanya diwajibkan saat mulai menggambar, bukan saat preview/kuantisasi.
             Session.size = newSize
             changed()
+            if (newSize == 128 && Session.zoom == null) {
+                Toast.makeText(this, "Preview 128×128 aktif. Untuk menggambar, upload screenshot game pada zoom 200%.", Toast.LENGTH_LONG).show()
+            }
         }
         val spinnerListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
@@ -679,20 +684,34 @@ class MainActivity : AppCompatActivity() {
     private fun fadeOutFloatPreview() {
         val iv = floatPreview ?: return
         iv.animate().cancel()
-        iv.animate().alpha(0f).setDuration(1200L).withEndAction {
+        iv.animate().alpha(0f).setDuration(450L).withEndAction {
             if (!previewHolding) iv.visibility = View.GONE
         }.start()
     }
 
     private fun wirePreviewSlider(slider: Slider) {
         slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(s: Slider) { previewHolding = true; showFloatPreview(s) }
-            override fun onStopTrackingTouch(s: Slider) { previewHolding = false; fadeOutFloatPreview() }
+            override fun onStartTrackingTouch(s: Slider) {
+                previewHolding = true
+                activePreviewAnchor = s
+                showFloatPreview(s)
+            }
+            override fun onStopTrackingTouch(s: Slider) {
+                previewHolding = false
+                activePreviewAnchor = null
+                fadeOutFloatPreview()
+            }
         })
         slider.addOnChangeListener { s, _, fromUser ->
             if (binding || !fromUser) return@addOnChangeListener
+            activePreviewAnchor = s
             showFloatPreview(s)
-            if (!previewHolding) fadeOutFloatPreview()
+            // Perubahan nilai memicu requantize dari listener pengaturan.
+            // Jendela tetap tampil selama jari masih menahan slider.
+            if (!previewHolding) {
+                activePreviewAnchor = null
+                fadeOutFloatPreview()
+            }
         }
     }
 
@@ -812,7 +831,13 @@ class MainActivity : AppCompatActivity() {
             Session.indices = q.indices
             imgPixel.setImageBitmap(q.preview)
             lastPreview = q.preview
-            floatPreview?.let { if (it.visibility == View.VISIBLE) it.setImageBitmap(q.preview) }
+            // Repaint floating window only with the newest quantized bitmap.
+            // Reposition it too, because the active slider may have moved with the scroll view.
+            if (previewHolding) {
+                activePreviewAnchor?.let { anchor -> showFloatPreview(anchor) }
+            } else {
+                floatPreview?.let { if (it.visibility == View.VISIBLE) it.setImageBitmap(q.preview) }
+            }
             val colorLimit = if (Session.paletteMode == PaletteMode.EXTENDED256) 256 else Palette.countForLevel(level)
             tileColors.text = "${q.usedCount} / $colorLimit"
             tilePixels.text = q.pixelCount.toString()
@@ -840,7 +865,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!isScreenReady()) {
-            Toast.makeText(this, "Upload screenshot layar game dulu", Toast.LENGTH_SHORT).show()
+            val message = if (Session.size == 128 && Session.zoom == null)
+                "Preview 128×128 sudah bisa dipakai. Untuk menggambar, upload screenshot game dengan zoom 200% dan kanvas di posisi atas."
+            else "Upload screenshot layar game dulu"
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             return
         }
         if (Session.paletteMode == PaletteMode.EXTENDED256 && Build.VERSION.SDK_INT < 30) {
