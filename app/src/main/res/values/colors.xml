@@ -3,6 +3,6 @@
     <color name="pg_bg">#FFFAFD</color><color name="pg_card">#FFFFFF</color><color name="pg_tile">#FCEEF4</color><color name="pg_stroke">#E7C8D7</color>
     <color name="pg_text">#24151C</color><color name="pg_text_dim">#6B6B6B</color><color name="pg_primary">#B8004F</color><color name="pg_on_primary">#FFFFFF</color>
     <color name="pg_danger_container">#FCE8EF</color><color name="pg_on_danger_container">#7A123D</color><color name="pg_gold">#B8004F</color><color name="pg_ok">#B8004F</color>
-    <color name="pg_header_start">#F8E6F0</color><color name="pg_header_end">#F8E6F0</color><color name="pg_overlay_bg">#21151B</color><color name="pg_overlay_icon">#FFF4F8</color>
-    <color name="pg_amoled_black">#000000</color><color name="pg_switch_track_off">#F0BBD6</color>
+    <color name="pg_header_start">#F8E6F0</color>
+    
 </resources>

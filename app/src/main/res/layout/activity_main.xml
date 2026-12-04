@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/pg_bg"
+    android:background="?attr/pgBg"
     android:orientation="vertical">
 
     <ScrollView
@@ -97,23 +97,6 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="16dp">
-
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginBottom="14dp">
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:orientation="vertical" android:padding="16dp">
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                            android:text="@string/theme_title" android:textAppearance="@style/PG.Section" />
-                        <Spinner android:id="@+id/spThemeMode" android:layout_width="match_parent"
-                            android:layout_height="wrap_content" android:layout_marginTop="8dp" />
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/swAmoled" android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:text="@string/theme_amoled" />
-                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:text="@string/theme_amoled_help" android:textColor="@color/pg_text_dim" android:textSize="12sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
                 <!-- ========== GAMBAR ========== -->
                 <com.google.android.material.card.MaterialCardView
@@ -357,6 +340,7 @@
                             android:text="Mode palet"
                             android:textAppearance="@style/PG.Label" />
                         <Spinner
+                            android:popupBackground="?attr/pgCard"
                             android:id="@+id/spPaletteMode"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
@@ -422,6 +406,7 @@
                             android:text="Level warna"
                             android:textAppearance="@style/PG.Label" />
                         <Spinner
+                            android:popupBackground="?attr/pgCard"
                             android:id="@+id/spLevel"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
@@ -436,6 +421,7 @@
                             android:text="Kecepatan klik"
                             android:textAppearance="@style/PG.Label" />
                         <Spinner
+                            android:popupBackground="?attr/pgCard"
                             android:id="@+id/spSpeed"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
@@ -471,6 +457,7 @@
                             android:text="Cara pengambilan sampel"
                             android:textAppearance="@style/PG.Label" />
                         <Spinner
+                            android:popupBackground="?attr/pgCard"
                             android:id="@+id/spSampling"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
@@ -485,6 +472,7 @@
                             android:text="Kualitas render"
                             android:textAppearance="@style/PG.Label" />
                         <Spinner
+                            android:popupBackground="?attr/pgCard"
                             android:id="@+id/spRenderMode"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
@@ -539,6 +527,7 @@
                             android:text="Pemotongan"
                             android:textAppearance="@style/PG.Label" />
                         <Spinner
+                            android:popupBackground="?attr/pgCard"
                             android:id="@+id/spCrop"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
@@ -580,6 +569,7 @@
                             android:text="Metode pencocokan warna"
                             android:textAppearance="@style/PG.Label" />
                         <Spinner
+                            android:popupBackground="?attr/pgCard"
                             android:id="@+id/spMetric"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
@@ -721,6 +711,24 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:padding="16dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/theme_title" android:textAppearance="@style/PG.Section" />
+                        <Spinner android:id="@+id/spThemeMode" android:popupBackground="?attr/pgCard" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:layout_marginTop="8dp" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swAmoled" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/theme_amoled" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/theme_amoled_help" android:textColor="@color/pg_text_dim" android:textSize="12sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -738,7 +746,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/pg_card"
+        android:background="?attr/pgCard"
         android:elevation="8dp"
         android:orientation="horizontal"
         android:paddingStart="16dp"

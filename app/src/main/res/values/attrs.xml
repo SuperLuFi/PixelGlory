@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="pgBg" format="color" />
+    <attr name="pgCard" format="color" />
+    <attr name="pgTile" format="color" />
+    <attr name="pgStroke" format="color" />
+    <attr name="pgHeader" format="color" />
+</resources>

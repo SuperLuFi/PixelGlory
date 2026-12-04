@@ -2,8 +2,8 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/pg_tile" />
-            <stroke android:width="1dp" android:color="@color/pg_stroke" />
+            <solid android:color="?attr/pgTile" />
+            <stroke android:width="1dp" android:color="?attr/pgStroke" />
             <corners android:radius="12dp" />
         </shape>
     </item>
