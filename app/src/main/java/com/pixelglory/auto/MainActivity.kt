@@ -20,6 +20,7 @@ import android.widget.FrameLayout
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -39,6 +40,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import kotlinx.coroutines.Job
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var previewHolding = false
     private var activePreviewAnchor: View? = null
     private var lastPreview: Bitmap? = null
+    private val hideFloatRunnable = Runnable { fadeOutNow() }
 
     private lateinit var imgOriginal: SquareImageView
     private lateinit var imgPixel: SquareImageView
@@ -676,40 +679,58 @@ class MainActivity : AppCompatActivity() {
         lp.bottomMargin = 0
         iv.layoutParams = lp
         iv.setImageBitmap(bmp)
+        iv.removeCallbacks(hideFloatRunnable)
         iv.animate().cancel()
         iv.alpha = 1f
         iv.visibility = View.VISIBLE
     }
 
+    /** Tahan sebentar setelah jari lepas supaya hasil terbaru sempat tampil, lalu pudar. */
     private fun fadeOutFloatPreview() {
         val iv = floatPreview ?: return
+        iv.removeCallbacks(hideFloatRunnable)
+        iv.postDelayed(hideFloatRunnable, 700L)
+    }
+
+    private fun fadeOutNow() {
+        val iv = floatPreview ?: return
+        if (previewHolding) return
         iv.animate().cancel()
         iv.animate().alpha(0f).setDuration(450L).withEndAction {
             if (!previewHolding) iv.visibility = View.GONE
         }.start()
     }
 
+    private fun beginPreviewHold(slider: Slider) {
+        previewHolding = true
+        activePreviewAnchor = slider
+        showFloatPreview(slider)
+    }
+
+    private fun endPreviewHold() {
+        if (!previewHolding) return
+        previewHolding = false
+        activePreviewAnchor = null
+        fadeOutFloatPreview()
+    }
+
     private fun wirePreviewSlider(slider: Slider) {
-        slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(s: Slider) {
-                previewHolding = true
-                activePreviewAnchor = s
-                showFloatPreview(s)
+        // Muncul begitu jari menyentuh slider (tanpa menunggu digeser), hilang setelah dilepas.
+        slider.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> beginPreviewHold(slider)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endPreviewHold()
             }
-            override fun onStopTrackingTouch(s: Slider) {
-                previewHolding = false
-                activePreviewAnchor = null
-                fadeOutFloatPreview()
-            }
-        })
+            false
+        }
         slider.addOnChangeListener { s, _, fromUser ->
             if (binding || !fromUser) return@addOnChangeListener
-            activePreviewAnchor = s
-            showFloatPreview(s)
-            // Perubahan nilai memicu requantize dari listener pengaturan.
-            // Jendela tetap tampil selama jari masih menahan slider.
-            if (!previewHolding) {
-                activePreviewAnchor = null
+            if (previewHolding) {
+                activePreviewAnchor = s
+                showFloatPreview(s)
+            } else {
+                // Perubahan tanpa sentuhan (mis. keyboard/aksesibilitas): tampilkan sebentar.
+                showFloatPreview(s)
                 fadeOutFloatPreview()
             }
         }
@@ -825,8 +846,10 @@ class MainActivity : AppCompatActivity() {
             val auto = Session.autoResize
             val crop = Session.cropMode
             val q = withContext(Dispatchers.Default) {
+                val running = coroutineContext[Job]
                 Quantizer.quantize(src, size, level, sampling, dither, auto, crop,
-                    Session.paletteMode, Session.matchingMetric, Session.colorBoost)
+                    Session.paletteMode, Session.matchingMetric, Session.colorBoost,
+                    isCancelled = { running?.isActive == false })
             }
             Session.indices = q.indices
             imgPixel.setImageBitmap(q.preview)

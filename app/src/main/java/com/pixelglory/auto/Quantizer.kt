@@ -47,7 +47,8 @@ object Quantizer {
     fun quantize(
         src: Bitmap, target: Int, level: Int, sampling: Sampling, dither: Float,
         autoResize: Boolean, crop: CropMode, paletteMode: PaletteMode = PaletteMode.CLASSIC60,
-        metric: MatchingMetric = MatchingMetric.LAB, colorBoost: Float = 0f
+        metric: MatchingMetric = MatchingMetric.LAB, colorBoost: Float = 0f,
+        isCancelled: () -> Boolean = { false }
     ): Quantized {
         require(target in SIZES) { "Ukuran harus 16, 32, 64, atau 128." }
         val w = src.width
@@ -84,6 +85,7 @@ object Quantizer {
             }
         } else if (!autoResize && sampling == Sampling.SHARP) {
             for (row in 0 until target) {
+                if (isCancelled()) throw java.util.concurrent.CancellationException()
                 val sy = min(h - 1, (h.toDouble() / target * row).toInt())
                 for (col in 0 until target) {
                     val sx = min(w - 1, (w.toDouble() / target * col).toInt())
@@ -99,6 +101,7 @@ object Quantizer {
             val ax = axisWeights(w, target, offX, regW)
             val ay = axisWeights(h, target, offY, regH)
             for (row in 0 until target) {
+                if (isCancelled()) throw java.util.concurrent.CancellationException()
                 val y = ay[row]
                 for (col in 0 until target) {
                     val x = ax[col]
@@ -133,9 +136,10 @@ object Quantizer {
             applySaturationBoost(rr, gg, bb, colorBoost)
         }
         val indices = if (sampling == Sampling.DITHER) {
-            quantizeDither(rr, gg, bb, aa, target, level, dither, paletteMode, metric)
+            quantizeDither(rr, gg, bb, aa, target, level, dither, paletteMode, metric, isCancelled)
         } else {
             IntArray(n) { i ->
+                if (i % target == 0 && isCancelled()) throw java.util.concurrent.CancellationException()
                 if (aa[i] < ALPHA_THRESHOLD) -1 else {
                     val r = Math.rint(rr[i].coerceIn(0.0, 255.0)).toInt()
                     val g = Math.rint(gg[i].coerceIn(0.0, 255.0)).toInt()
@@ -154,7 +158,8 @@ object Quantizer {
      */
     private fun quantizeDither(
         r: DoubleArray, g: DoubleArray, b: DoubleArray, alpha: IntArray,
-        t: Int, level: Int, amountIn: Float, mode: PaletteMode, metric: MatchingMetric
+        t: Int, level: Int, amountIn: Float, mode: PaletteMode, metric: MatchingMetric,
+        isCancelled: () -> Boolean = { false }
     ): IntArray {
         val amount = amountIn.coerceIn(0f, 1f).toDouble()
         val out = IntArray(t * t) { -1 }
@@ -167,6 +172,7 @@ object Quantizer {
         } else null
 
         for (rowIndex in 0 until t) {
+            if (isCancelled()) throw java.util.concurrent.CancellationException()
             val reverse = rowIndex % 2 == 1
             val start = if (reverse) t - 1 else 0
             val stop = if (reverse) -1 else t
