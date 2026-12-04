@@ -450,6 +450,7 @@ class DrawService : AccessibilityService() {
                     if (delta != 0) {
                         val oldRows = minOf(currentPage * calibration.rowsPerPage, 49)
                         val newRows = minOf(item.page * calibration.rowsPerPage, 49)
+                        Log.d("Scroll", "halaman $currentPage -> ${item.page}, geser ${newRows - oldRows} baris, comp=${Session.extendedScrollCompPx}px")
                         controlledPageShift(calibration, newRows - oldRows, dragDuration, dragHold, dragSettle, scrollDelay, Session.extendedEaseOut)
                     }
                     currentPage = item.page
@@ -532,7 +533,9 @@ class DrawService : AccessibilityService() {
             val margin = 25f
             val centerY = rect.centerY()
             val totalDistance = rows * c.pitchY
-            val offset = (totalDistance / 4.0).toFloat()
+            // Tiap drag kehilangan sebagian jarak (ambang geser game). comp > 0 = jari digeser lebih jauh.
+            val perDrag = (totalDistance / 2.0 + Session.extendedScrollCompPx).coerceAtLeast(10.0)
+            val offset = (perDrag / 2.0).toFloat()
             val upper = centerY - offset
             val lower = centerY + offset
             require(rect.left + margin <= c.dragX && c.dragX <= rect.right - margin &&
