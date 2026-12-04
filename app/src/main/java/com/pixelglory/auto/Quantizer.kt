@@ -8,6 +8,7 @@ enum class PaletteMode { CLASSIC60, EXTENDED256 }
 enum class MatchingMetric { LAB, CLASSIC_RGB }
 enum class Sampling { SHARP, SMOOTH, DITHER }
 enum class CropMode { CENTER_SQUARE, STRETCH }
+enum class RenderMode { FAST, ACCURATE }
 
 class Quantized(
     val size: Int,
@@ -48,6 +49,7 @@ object Quantizer {
         src: Bitmap, target: Int, level: Int, sampling: Sampling, dither: Float,
         autoResize: Boolean, crop: CropMode, paletteMode: PaletteMode = PaletteMode.CLASSIC60,
         metric: MatchingMetric = MatchingMetric.LAB, colorBoost: Float = 0f,
+        renderMode: RenderMode = RenderMode.FAST,
         isCancelled: () -> Boolean = { false }
     ): Quantized {
         require(target in SIZES) { "Ukuran harus 16, 32, 64, atau 128." }
@@ -135,8 +137,12 @@ object Quantizer {
         if (paletteMode == PaletteMode.EXTENDED256 && colorBoost > 0f) {
             applySaturationBoost(rr, gg, bb, colorBoost)
         }
+        val matchCache = HashMap<Int, Int>()
+        // Reuse FAST shortlist buffers for the whole quantize() call; no per-color allocations.
+        val fastTopIndices = if (metric == MatchingMetric.LAB && renderMode == RenderMode.FAST && paletteMode == PaletteMode.EXTENDED256) IntArray(32) else null
+        val fastTopDistances = if (fastTopIndices != null) DoubleArray(32) else null
         val indices = if (sampling == Sampling.DITHER) {
-            quantizeDither(rr, gg, bb, aa, target, level, dither, paletteMode, metric, isCancelled)
+            quantizeDither(rr, gg, bb, aa, target, level, dither, paletteMode, metric, renderMode, matchCache, fastTopIndices, fastTopDistances, isCancelled)
         } else {
             IntArray(n) { i ->
                 if (i % target == 0 && isCancelled()) throw java.util.concurrent.CancellationException()
@@ -144,7 +150,7 @@ object Quantizer {
                     val r = Math.rint(rr[i].coerceIn(0.0, 255.0)).toInt()
                     val g = Math.rint(gg[i].coerceIn(0.0, 255.0)).toInt()
                     val b = Math.rint(bb[i].coerceIn(0.0, 255.0)).toInt()
-                    closest(r, g, b, level, paletteMode, metric)
+                    closestCached(r, g, b, level, paletteMode, metric, renderMode, matchCache, fastTopIndices, fastTopDistances)
                 }
             }
         }
@@ -159,6 +165,8 @@ object Quantizer {
     private fun quantizeDither(
         r: DoubleArray, g: DoubleArray, b: DoubleArray, alpha: IntArray,
         t: Int, level: Int, amountIn: Float, mode: PaletteMode, metric: MatchingMetric,
+        renderMode: RenderMode, cache: HashMap<Int, Int>,
+        fastTopIndices: IntArray?, fastTopDistances: DoubleArray?,
         isCancelled: () -> Boolean = { false }
     ): IntArray {
         val amount = amountIn.coerceIn(0f, 1f).toDouble()
@@ -189,7 +197,7 @@ object Quantizer {
                 val cr = r[i].coerceIn(0.0, 255.0)
                 val cg = g[i].coerceIn(0.0, 255.0)
                 val cb = b[i].coerceIn(0.0, 255.0)
-                val idx = closest(Math.rint(cr).toInt(), Math.rint(cg).toInt(), Math.rint(cb).toInt(), level, mode, metric)
+                val idx = closestCached(Math.rint(cr).toInt(), Math.rint(cg).toInt(), Math.rint(cb).toInt(), level, mode, metric, renderMode, cache, fastTopIndices, fastTopDistances)
                 out[i] = idx
 
                 if (amount > 0.001) {
@@ -249,47 +257,68 @@ object Quantizer {
         Array(ExtendedPalette.COUNT) { i -> rgbToLab(ExtendedPalette.R[i], ExtendedPalette.G[i], ExtendedPalette.B[i]) }
     }
 
-    private const val SHORTLIST = 6
+    private fun closestCached(r: Int, g: Int, b: Int, level: Int, mode: PaletteMode,
+                              metric: MatchingMetric, renderMode: RenderMode, cache: HashMap<Int, Int>,
+                              fastTopIndices: IntArray?, fastTopDistances: DoubleArray?): Int {
+        val key = (r shl 16) or (g shl 8) or b
+        return cache.getOrPut(key) { closest(r, g, b, level, mode, metric, renderMode, fastTopIndices, fastTopDistances) }
+    }
 
-    private fun closest(r: Int, g: Int, b: Int, level: Int, mode: PaletteMode, metric: MatchingMetric): Int {
+    private fun closest(r: Int, g: Int, b: Int, level: Int, mode: PaletteMode,
+                        metric: MatchingMetric, renderMode: RenderMode,
+                        fastTopIndices: IntArray?, fastTopDistances: DoubleArray?): Int {
         if (mode == PaletteMode.CLASSIC60) return Palette.closest(r, g, b, level)
-        if (metric != MatchingMetric.LAB) {
-            var best = 0
-            var bestDist = Int.MAX_VALUE
+        var best = 0
+        var bestDist = Double.POSITIVE_INFINITY
+        val targetLab = if (metric == MatchingMetric.LAB) rgbToLab(r, g, b) else doubleArrayOf(r.toDouble(), g.toDouble(), b.toDouble())
+        if (metric == MatchingMetric.LAB && renderMode == RenderMode.FAST) {
+            val topIndices = checkNotNull(fastTopIndices) { "FAST shortlist buffer missing" }
+            val topDistances = checkNotNull(fastTopDistances) { "FAST distance buffer missing" }
+            // One pass, insertion top-K. Equal distances retain smaller palette index first.
+            java.util.Arrays.fill(topIndices, -1)
+            java.util.Arrays.fill(topDistances, Double.POSITIVE_INFINITY)
             for (i in 0 until ExtendedPalette.COUNT) {
-                val d0 = r - ExtendedPalette.R[i]
-                val d1 = g - ExtendedPalette.G[i]
-                val d2 = b - ExtendedPalette.B[i]
-                val d = d0 * d0 + d1 * d1 + d2 * d2
-                if (d < bestDist) { bestDist = d; best = i }
+                val lab = extendedLab[i]
+                val dl = targetLab[0] - lab[0]
+                val da = targetLab[1] - lab[1]
+                val db = targetLab[2] - lab[2]
+                val d2 = dl * dl + da * da + db * db
+                var insertAt = -1
+                for (k in 0 until 32) {
+                    if (d2 < topDistances[k] || (d2 == topDistances[k] && (topIndices[k] < 0 || i < topIndices[k]))) {
+                        insertAt = k
+                        break
+                    }
+                }
+                if (insertAt >= 0) {
+                    var k = 31
+                    while (k > insertAt) {
+                        topDistances[k] = topDistances[k - 1]
+                        topIndices[k] = topIndices[k - 1]
+                        k--
+                    }
+                    topDistances[insertAt] = d2
+                    topIndices[insertAt] = i
+                }
+            }
+            for (k in 0 until 32) {
+                val i = topIndices[k]
+                val d = deltaE2000(targetLab, extendedLab[i])
+                if (d < bestDist || (d == bestDist && i < best)) { bestDist = d; best = i }
             }
             return best
         }
-        // Tahap 1: saring cepat dengan jarak Lab Euclidean (murah) ke SHORTLIST kandidat terdekat.
-        // Tahap 2: CIEDE2000 (mahal) hanya pada kandidat tersebut. Hasil hampir identik, jauh lebih cepat.
-        val target = rgbToLab(r, g, b)
-        val candIdx = IntArray(SHORTLIST) { -1 }
-        val candDist = DoubleArray(SHORTLIST) { Double.POSITIVE_INFINITY }
+        // ACCURATE LAB and non-LAB paths intentionally retain full-scan behavior.
         for (i in 0 until ExtendedPalette.COUNT) {
-            val lab = extendedLab[i]
-            val d0 = target[0] - lab[0]
-            val d1 = target[1] - lab[1]
-            val d2 = target[2] - lab[2]
-            val d = d0 * d0 + d1 * d1 + d2 * d2
-            if (d >= candDist[SHORTLIST - 1]) continue
-            var p = SHORTLIST - 1
-            while (p > 0 && candDist[p - 1] > d) {
-                candDist[p] = candDist[p - 1]; candIdx[p] = candIdx[p - 1]; p--
+            val lab = if (metric == MatchingMetric.LAB) extendedLab[i]
+                      else doubleArrayOf(ExtendedPalette.R[i].toDouble(), ExtendedPalette.G[i].toDouble(), ExtendedPalette.B[i].toDouble())
+            val d = if (metric == MatchingMetric.LAB) deltaE2000(targetLab, lab) else {
+                val d0 = targetLab[0] - lab[0]
+                val d1 = targetLab[1] - lab[1]
+                val d2 = targetLab[2] - lab[2]
+                d0 * d0 + d1 * d1 + d2 * d2
             }
-            candDist[p] = d; candIdx[p] = i
-        }
-        var best = candIdx[0]
-        var bestDist = Double.POSITIVE_INFINITY
-        for (k in 0 until SHORTLIST) {
-            val i = candIdx[k]
-            if (i < 0) break
-            val d = deltaE2000(target, extendedLab[i])
-            if (d < bestDist || (d == bestDist && i < best)) { bestDist = d; best = i }
+            if (d < bestDist) { bestDist = d; best = i }
         }
         return best
     }

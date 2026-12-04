@@ -14,6 +14,7 @@ object Session {
     @Volatile var level: Int = 4
     @Volatile var paletteMode: PaletteMode = PaletteMode.EXTENDED256
     @Volatile var matchingMetric: MatchingMetric = MatchingMetric.LAB
+    @Volatile var renderMode: RenderMode = RenderMode.FAST
     @Volatile var colorBoost: Float = 0f
 
     // Pengaturan.
@@ -63,6 +64,7 @@ object Session {
         level = p.getInt("level", 4)
         paletteMode = PaletteMode.EXTENDED256 // mode Klasik belum punya kalibrasi palet: dikunci sementara
         matchingMetric = runCatching { MatchingMetric.valueOf(p.getString("matchingMetric", "LAB") ?: "LAB") }.getOrDefault(MatchingMetric.LAB)
+        renderMode = runCatching { RenderMode.valueOf(p.getString("renderMode", "FAST") ?: "FAST") }.getOrDefault(RenderMode.FAST)
         colorBoost = p.getFloat("colorBoost", 0f).coerceIn(0f, 100f)
         sampling = Sampling.values()[p.getInt("sampling", 0).coerceIn(0, 2)]
         ditherAmount = p.getFloat("dither", 0.35f)
@@ -100,6 +102,7 @@ object Session {
             putInt("level", level)
             putString("paletteMode", paletteMode.name)
             putString("matchingMetric", matchingMetric.name)
+            putString("renderMode", renderMode.name)
             putFloat("colorBoost", colorBoost)
             putInt("sampling", sampling.ordinal)
             putFloat("dither", ditherAmount)

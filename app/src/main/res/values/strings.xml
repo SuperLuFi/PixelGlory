@@ -23,6 +23,10 @@
         <item>Halus (rata-rata area)</item>
         <item>Dither (difusi)</item>
     </string-array>
+    <string-array name="render_modes">
+        <item>Cepat</item>
+        <item>Akurat</item>
+    </string-array>
     <string-array name="crops">
         <item>Potong persegi di tengah</item>
         <item>Regangkan ke persegi</item>

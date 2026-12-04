@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.net.Uri
@@ -53,6 +54,11 @@ class MainActivity : AppCompatActivity() {
     private var job: Job? = null
     private var binding = false // true saat mengisi kontrol dari Session (hindari efek berantai)
     private var floatPreview: ImageView? = null
+    private var floatPreviewFrame: FrameLayout? = null
+    private var floatProgress: ProgressBar? = null
+    private var pixelProgress: ProgressBar? = null
+    private var renderToken: Int = 0
+    private var busy: Boolean = false
     private var previewHolding = false
     private var activePreviewAnchor: View? = null
     private var lastPreview: Bitmap? = null
@@ -78,6 +84,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swExtendedTest: MaterialSwitch
     private lateinit var swDrawDrag: MaterialSwitch
     private lateinit var spSampling: Spinner
+    private lateinit var spRenderMode: Spinner
     private lateinit var spCrop: Spinner
     private lateinit var rowDither: View
     private lateinit var rowCrop: View
@@ -107,6 +114,9 @@ class MainActivity : AppCompatActivity() {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             // Gambar baru: buang antrean/progres gambar lama.
+            renderToken += 1
+            job?.cancel()
+            setBusy(false)
             DrawService.instance?.resetRun()
             Session.lastImageUri = uri.toString()
             Session.save(this)
@@ -128,6 +138,7 @@ class MainActivity : AppCompatActivity() {
 
         imgOriginal = findViewById(R.id.imgOriginal)
         imgPixel = findViewById(R.id.imgPixel)
+        pixelProgress = findViewById(R.id.pbPixelRender)
         tileColors = findViewById(R.id.tileColors)
         tilePixels = findViewById(R.id.tilePixels)
         tileTime = findViewById(R.id.tileTime)
@@ -146,6 +157,7 @@ class MainActivity : AppCompatActivity() {
         swExtendedTest = findViewById(R.id.swExtendedTest)
         swDrawDrag = findViewById(R.id.swDrawDrag)
         spSampling = findViewById(R.id.spSampling)
+        spRenderMode = findViewById(R.id.spRenderMode)
         spCrop = findViewById(R.id.spCrop)
         rowDither = findViewById(R.id.rowDither)
         rowCrop = findViewById(R.id.rowCrop)
@@ -167,6 +179,7 @@ class MainActivity : AppCompatActivity() {
         setupSpinner(spPaletteMode, R.array.palette_modes)
         setupSpinner(spMetric, R.array.matching_metrics)
         setupSpinner(spSampling, R.array.samplings)
+        setupSpinner(spRenderMode, R.array.render_modes)
         setupSpinner(spCrop, R.array.crops)
         setupSpinner(spSpeed, R.array.speed_levels)
         bindFromSession()
@@ -480,6 +493,7 @@ class MainActivity : AppCompatActivity() {
         swExtendedTest.isChecked = Session.extendedTestMode
         swDrawDrag.isChecked = Session.extendedDrawDrag
         spSampling.setSelection(Session.sampling.ordinal)
+        spRenderMode.setSelection(Session.renderMode.ordinal)
         spCrop.setSelection(Session.cropMode.ordinal)
         swAutoResize.isChecked = Session.autoResize
         sliderDither.value = (Math.round(Session.ditherAmount * 20) / 20f).coerceIn(0f, 1f)
@@ -537,6 +551,14 @@ class MainActivity : AppCompatActivity() {
         spMetric.onItemSelectedListener = spinnerListener
         spSampling.onItemSelectedListener = spinnerListener
         spCrop.onItemSelectedListener = spinnerListener
+        spRenderMode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (binding) return
+                Session.renderMode = RenderMode.values()[pos.coerceIn(0, RenderMode.values().lastIndex)]
+                changed()
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
 
         swAutoResize.setOnCheckedChangeListener { _, checked ->
             if (binding) return@setOnCheckedChangeListener
@@ -621,31 +643,41 @@ class MainActivity : AppCompatActivity() {
         floatPreview?.let { return it }
         val d = resources.displayMetrics.density
         val side = minOf((resources.displayMetrics.widthPixels * 0.42f).toInt(), (200 * d).toInt())
-        val iv = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        val frame = FrameLayout(this).apply {
             setBackgroundColor(0xFF15101F.toInt())
             elevation = 12 * d
-            isClickable = false; isFocusable = false; isFocusableInTouchMode = false
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, 14 * d)
-                }
-            }
-            clipToOutline = true
             visibility = View.GONE
         }
-        addContentView(iv, FrameLayout.LayoutParams(side, side).apply {
-            gravity = Gravity.END or Gravity.BOTTOM
-            marginEnd = (12 * d).toInt()
+        val iv = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            isClickable = false; isFocusable = false; isFocusableInTouchMode = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val progress = ProgressBar(this).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt(), Gravity.CENTER)
+        }
+        frame.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, 14 * d)
+            }
+        }
+        frame.clipToOutline = true
+        frame.addView(iv, FrameLayout.LayoutParams(-1, -1))
+        frame.addView(progress)
+        addContentView(frame, FrameLayout.LayoutParams(side, side).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         })
+        floatPreviewFrame = frame
         floatPreview = iv
+        floatProgress = progress
         return iv
     }
 
     /** Posisi jendela melayang berlawanan sisi vertikal dari slider aktif, selalu di tengah layar. */
     private fun showFloatPreview(anchor: View) {
-        val bmp = lastPreview ?: return
+        if (lastPreview == null && !(busy && Session.renderMode == RenderMode.ACCURATE)) return
         val iv = ensureFloatPreview()
         val d = resources.displayMetrics.density
         val gap = (56f * d).toInt() // kira-kira 1,5 cm; beri ruang lebih agar tidak terasa menempel
@@ -656,7 +688,8 @@ class MainActivity : AppCompatActivity() {
         anchor.getLocationOnScreen(anchorLoc)
         val decorHeight = decor.height.coerceAtLeast(resources.displayMetrics.heightPixels)
         val decorWidth = decor.width.coerceAtLeast(resources.displayMetrics.widthPixels)
-        val side = (iv.layoutParams?.width ?: minOf((decorWidth * 0.42f).toInt(), (200 * d).toInt()))
+        val frame = floatPreviewFrame ?: return
+        val side = (frame.layoutParams?.width ?: minOf((decorWidth * 0.42f).toInt(), (200 * d).toInt()))
         val anchorCenterY = anchorLoc[1] + anchor.height / 2
         val screenCenterY = decorLoc[1] + decorHeight / 2
         val anchorAboveCenter = anchorCenterY < screenCenterY
@@ -671,33 +704,36 @@ class MainActivity : AppCompatActivity() {
         val minTop = safeTop + (8 * d).toInt()
         val maxTop = (decorHeight - safeBottom - side - (8 * d).toInt()).coerceAtLeast(minTop)
         val top = desiredTop.coerceIn(minTop, maxTop)
-        val lp = iv.layoutParams as FrameLayout.LayoutParams
+        val lp = frame.layoutParams as FrameLayout.LayoutParams
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         lp.leftMargin = 0
         lp.rightMargin = 0
         lp.topMargin = top
         lp.bottomMargin = 0
-        iv.layoutParams = lp
-        iv.setImageBitmap(bmp)
-        iv.removeCallbacks(hideFloatRunnable)
-        iv.animate().cancel()
-        iv.alpha = 1f
-        iv.visibility = View.VISIBLE
+        frame.layoutParams = lp
+        iv.setImageBitmap(lastPreview)
+        floatProgress?.visibility = if (busy) View.VISIBLE else View.GONE
+        iv.alpha = if (busy) 0.4f else 1f
+        frame.removeCallbacks(hideFloatRunnable)
+        frame.animate().cancel()
+        frame.alpha = 1f
+        frame.visibility = View.VISIBLE
     }
 
     /** Tahan sebentar setelah jari lepas supaya hasil terbaru sempat tampil, lalu pudar. */
     private fun fadeOutFloatPreview() {
-        val iv = floatPreview ?: return
-        iv.removeCallbacks(hideFloatRunnable)
-        iv.postDelayed(hideFloatRunnable, 700L)
+        if (busy) return
+        val frame = floatPreviewFrame ?: return
+        frame.removeCallbacks(hideFloatRunnable)
+        frame.postDelayed(hideFloatRunnable, 700L)
     }
 
     private fun fadeOutNow() {
-        val iv = floatPreview ?: return
-        if (previewHolding) return
-        iv.animate().cancel()
-        iv.animate().alpha(0f).setDuration(450L).withEndAction {
-            if (!previewHolding) iv.visibility = View.GONE
+        val frame = floatPreviewFrame ?: return
+        if (previewHolding || busy) return
+        frame.animate().cancel()
+        frame.animate().alpha(0f).setDuration(450L).withEndAction {
+            if (!previewHolding && !busy) frame.visibility = View.GONE
         }.start()
     }
 
@@ -736,6 +772,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setBusy(value: Boolean) {
+        busy = value
+        pixelProgress?.visibility = if (value) View.VISIBLE else View.GONE
+        imgPixel.alpha = if (value) 0.4f else 1f
+        floatProgress?.visibility = if (value) View.VISIBLE else View.GONE
+        floatPreview?.alpha = if (value) 0.4f else 1f
+        floatPreviewFrame?.alpha = 1f
+        if (value && Session.renderMode == RenderMode.ACCURATE) {
+            if (previewHolding) activePreviewAnchor?.let { showFloatPreview(it) }
+        } else if (!value && !previewHolding) {
+            fadeOutFloatPreview()
+        }
+    }
+
     private fun confirm128() {
         MaterialAlertDialogBuilder(this)
             .setTitle("Mode 128×128: zoom 200%")
@@ -766,7 +816,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun settingsSignature(): String = listOf(
         Session.size, Session.level, Session.paletteMode, Session.matchingMetric, Session.colorBoost,
-        Session.sampling, Session.ditherAmount, Session.autoResize, Session.cropMode, Session.speedSeconds,
+        Session.sampling, Session.ditherAmount, Session.renderMode, Session.autoResize, Session.cropMode, Session.speedSeconds,
         Session.startDelaySeconds, Session.extendedMoveSettleMs, Session.extendedClickHoldMs,
         Session.extendedAfterReleaseMs, Session.extendedDragHoldMs, Session.extendedDragSettleMs,
         Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedEaseOut,
@@ -837,35 +887,41 @@ class MainActivity : AppCompatActivity() {
     private fun requantize() {
         val src = source ?: return
         job?.cancel()
+        renderToken += 1
+        val myToken = renderToken
+        if (Session.renderMode == RenderMode.ACCURATE) setBusy(true) else setBusy(false)
         job = lifecycleScope.launch {
-            delay(150) // redam slider yang digeser cepat
-            val size = Session.size
-            val level = Session.level
-            val sampling = Session.sampling
-            val dither = Session.ditherAmount
-            val auto = Session.autoResize
-            val crop = Session.cropMode
-            val q = withContext(Dispatchers.Default) {
-                val running = coroutineContext[Job]
-                Quantizer.quantize(src, size, level, sampling, dither, auto, crop,
-                    Session.paletteMode, Session.matchingMetric, Session.colorBoost,
-                    isCancelled = { running?.isActive == false })
+            try {
+                delay(150)
+                val size = Session.size
+                val level = Session.level
+                val sampling = Session.sampling
+                val dither = Session.ditherAmount
+                val auto = Session.autoResize
+                val crop = Session.cropMode
+                val paletteMode = Session.paletteMode
+                val metric = Session.matchingMetric
+                val colorBoost = Session.colorBoost
+                val renderMode = Session.renderMode
+                val q = withContext(Dispatchers.Default) {
+                    val running = coroutineContext[Job]
+                    Quantizer.quantize(src, size, level, sampling, dither, auto, crop,
+                        paletteMode, metric, colorBoost, renderMode,
+                        isCancelled = { running?.isActive == false })
+                }
+                if (myToken != renderToken) return@launch
+                Session.indices = q.indices
+                imgPixel.setImageBitmap(q.preview)
+                lastPreview = q.preview
+                if (previewHolding) activePreviewAnchor?.let { showFloatPreview(it) }
+                else floatPreview?.let { if (it.visibility == View.VISIBLE) it.setImageBitmap(q.preview) }
+                val colorLimit = if (paletteMode == PaletteMode.EXTENDED256) 256 else Palette.countForLevel(level)
+                tileColors.text = "${q.usedCount} / $colorLimit"
+                tilePixels.text = q.pixelCount.toString()
+                tileTime.text = "~" + formatDuration(Estimate.totalSeconds())
+            } finally {
+                if (myToken == renderToken) setBusy(false)
             }
-            Session.indices = q.indices
-            imgPixel.setImageBitmap(q.preview)
-            lastPreview = q.preview
-            // Repaint floating window only with the newest quantized bitmap.
-            // Reposition it too, because the active slider may have moved with the scroll view.
-            if (previewHolding) {
-                activePreviewAnchor?.let { anchor -> showFloatPreview(anchor) }
-            } else {
-                floatPreview?.let { if (it.visibility == View.VISIBLE) it.setImageBitmap(q.preview) }
-            }
-            val colorLimit = if (Session.paletteMode == PaletteMode.EXTENDED256) 256 else Palette.countForLevel(level)
-            tileColors.text = "${q.usedCount} / $colorLimit"
-            tilePixels.text = q.pixelCount.toString()
-            val estimate = Estimate.totalSeconds()
-            tileTime.text = "~" + formatDuration(estimate)
         }
     }
 
@@ -936,7 +992,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Kosongkan gambar terpilih (dan hentikan gambar yang berjalan) supaya bisa mulai gambar baru. */
     private fun resetImage() {
+        renderToken += 1
         job?.cancel()
+        setBusy(false)
         DrawService.instance?.resetRun()
         source = null
         Session.indices = null
