@@ -147,25 +147,37 @@ object Quantizer {
         return Quantized(target, level, paletteMode, indices, previewBitmap(indices, target, paletteMode))
     }
 
-    /** Floyd-Steinberg serpentine dengan klem galat +-35. */
+    /**
+     * Edge-aware Floyd-Steinberg serpentine.
+     * Error lebih banyak mengalir ke sel yang warnanya mirip; batas rambut/kulit/baju
+     * tidak diburamkan oleh error dari sisi lain tepi.
+     */
     private fun quantizeDither(
         r: DoubleArray, g: DoubleArray, b: DoubleArray, alpha: IntArray,
         t: Int, level: Int, amountIn: Float, mode: PaletteMode, metric: MatchingMetric
     ): IntArray {
         val amount = amountIn.coerceIn(0f, 1f).toDouble()
         val out = IntArray(t * t) { -1 }
-        for (m in 0 until t) {
-            val reverse = (m % 2 == 1)
+        // Snapshot warna sebelum difusi: bobot tepi tidak boleh berubah akibat error yang disebar.
+        val sourceR = r.copyOf()
+        val sourceG = g.copyOf()
+        val sourceB = b.copyOf()
+        val sourceLab = if (mode == PaletteMode.EXTENDED256) Array(t * t) { i ->
+            rgbToLab(sourceR[i].toInt().coerceIn(0, 255), sourceG[i].toInt().coerceIn(0, 255), sourceB[i].toInt().coerceIn(0, 255))
+        } else null
+
+        for (rowIndex in 0 until t) {
+            val reverse = rowIndex % 2 == 1
             val start = if (reverse) t - 1 else 0
             val stop = if (reverse) -1 else t
             val step = if (reverse) -1 else 1
             val dir = if (reverse) -1 else 1
-            var n = start
-            while (n != stop) {
-                val i = m * t + n
+            var col = start
+            while (col != stop) {
+                val i = rowIndex * t + col
                 if (alpha[i] < ALPHA_THRESHOLD) {
                     out[i] = -1
-                    n += step
+                    col += step
                     continue
                 }
                 val cr = r[i].coerceIn(0.0, 255.0)
@@ -173,25 +185,48 @@ object Quantizer {
                 val cb = b[i].coerceIn(0.0, 255.0)
                 val idx = closest(Math.rint(cr).toInt(), Math.rint(cg).toInt(), Math.rint(cb).toInt(), level, mode, metric)
                 out[i] = idx
+
                 if (amount > 0.001) {
-                    val er = ((cr - colorR(idx, mode)) * amount).coerceIn(if (mode == PaletteMode.EXTENDED256) -64.0 else -35.0, if (mode == PaletteMode.EXTENDED256) 64.0 else 35.0)
-                    val eg = ((cg - colorG(idx, mode)) * amount).coerceIn(if (mode == PaletteMode.EXTENDED256) -64.0 else -35.0, if (mode == PaletteMode.EXTENDED256) 64.0 else 35.0)
-                    val eb = ((cb - colorB(idx, mode)) * amount).coerceIn(if (mode == PaletteMode.EXTENDED256) -64.0 else -35.0, if (mode == PaletteMode.EXTENDED256) 64.0 else 35.0)
-                    fun add(row: Int, col: Int, f: Double) {
-                        val k = row * t + col
-                        r[k] += er * f; g[k] += eg * f; b[k] += eb * f
+                    val limit = if (mode == PaletteMode.EXTENDED256) 48.0 else 35.0
+                    val er = ((cr - colorR(idx, mode)) * amount).coerceIn(-limit, limit)
+                    val eg = ((cg - colorG(idx, mode)) * amount).coerceIn(-limit, limit)
+                    val eb = ((cb - colorB(idx, mode)) * amount).coerceIn(-limit, limit)
+                    data class Neighbor(val index: Int, val base: Double)
+                    val neighbors = ArrayList<Neighbor>(4)
+                    val nextCol = col + dir
+                    if (nextCol in 0 until t) neighbors += Neighbor(rowIndex * t + nextCol, 7.0 / 16.0)
+                    val nextRow = rowIndex + 1
+                    if (nextRow < t) {
+                        val backCol = col - dir
+                        if (backCol in 0 until t) neighbors += Neighbor(nextRow * t + backCol, 3.0 / 16.0)
+                        neighbors += Neighbor(nextRow * t + col, 5.0 / 16.0)
+                        if (nextCol in 0 until t) neighbors += Neighbor(nextRow * t + nextCol, 1.0 / 16.0)
                     }
-                    val nxt = n + dir
-                    if (nxt in 0 until t) add(m, nxt, 0.4375)
-                    val row = m + 1
-                    if (row < t) {
-                        val back = n - dir
-                        if (back in 0 until t) add(row, back, 0.1875)
-                        add(row, n, 0.3125)
-                        if (nxt in 0 until t) add(row, nxt, 0.0625)
+                    if (neighbors.isNotEmpty()) {
+                        val weights = DoubleArray(neighbors.size)
+                        var weightSum = 0.0
+                        for (j in neighbors.indices) {
+                            val ni = neighbors[j].index
+                            val edgeFactor = if (mode == PaletteMode.EXTENDED256 && sourceLab != null) {
+                                // Sigma 22 ΔE: lindungi tepi kontras, tetap difusikan di area bertekstur halus.
+                                val de = deltaE2000(sourceLab[i], sourceLab[ni])
+                                kotlin.math.exp(-de / 22.0)
+                            } else 1.0
+                            weights[j] = neighbors[j].base * edgeFactor
+                            weightSum += weights[j]
+                        }
+                        if (weightSum > 1e-9) {
+                            for (j in neighbors.indices) {
+                                val ni = neighbors[j].index
+                                val f = weights[j] / weightSum
+                                r[ni] += er * f
+                                g[ni] += eg * f
+                                b[ni] += eb * f
+                            }
+                        }
                     }
                 }
-                n += step
+                col += step
             }
         }
         return out
@@ -213,11 +248,68 @@ object Quantizer {
         for (i in 0 until ExtendedPalette.COUNT) {
             val lab = if (metric == MatchingMetric.LAB) extendedLab[i]
                       else doubleArrayOf(ExtendedPalette.R[i].toDouble(), ExtendedPalette.G[i].toDouble(), ExtendedPalette.B[i].toDouble())
-            val d0 = targetLab[0] - lab[0]; val d1 = targetLab[1] - lab[1]; val d2 = targetLab[2] - lab[2]
-            val d = d0*d0 + d1*d1 + d2*d2
+            val d = if (metric == MatchingMetric.LAB) deltaE2000(targetLab, lab) else {
+                val d0 = targetLab[0] - lab[0]
+                val d1 = targetLab[1] - lab[1]
+                val d2 = targetLab[2] - lab[2]
+                d0 * d0 + d1 * d1 + d2 * d2
+            }
             if (d < bestDist) { bestDist = d; best = i }
         }
         return best
+    }
+
+    /** CIEDE2000: jarak warna perseptual yang lebih akurat daripada Euclidean Lab biasa. */
+    private fun deltaE2000(lab1: DoubleArray, lab2: DoubleArray): Double {
+        val l1 = lab1[0]; val a1 = lab1[1]; val b1 = lab1[2]
+        val l2 = lab2[0]; val a2 = lab2[1]; val b2 = lab2[2]
+        val c1 = kotlin.math.hypot(a1, b1)
+        val c2 = kotlin.math.hypot(a2, b2)
+        val cBar = (c1 + c2) / 2.0
+        val c7 = Math.pow(cBar, 7.0)
+        val g = 0.5 * (1.0 - kotlin.math.sqrt(c7 / (c7 + Math.pow(25.0, 7.0))))
+        val ap1 = (1.0 + g) * a1
+        val ap2 = (1.0 + g) * a2
+        val cp1 = kotlin.math.hypot(ap1, b1)
+        val cp2 = kotlin.math.hypot(ap2, b2)
+        fun hue(a: Double, b: Double): Double {
+            if (kotlin.math.abs(a) < 1e-12 && kotlin.math.abs(b) < 1e-12) return 0.0
+            val h = Math.toDegrees(kotlin.math.atan2(b, a))
+            return if (h < 0.0) h + 360.0 else h
+        }
+        val hp1 = hue(ap1, b1)
+        val hp2 = hue(ap2, b2)
+        val dL = l2 - l1
+        val dC = cp2 - cp1
+        val dh = when {
+            cp1 * cp2 < 1e-12 -> 0.0
+            kotlin.math.abs(hp2 - hp1) <= 180.0 -> hp2 - hp1
+            hp2 - hp1 > 180.0 -> hp2 - hp1 - 360.0
+            else -> hp2 - hp1 + 360.0
+        }
+        val dH = 2.0 * kotlin.math.sqrt(cp1 * cp2) * kotlin.math.sin(Math.toRadians(dh / 2.0))
+        val lBar = (l1 + l2) / 2.0
+        val cpBar = (cp1 + cp2) / 2.0
+        val hpBar = when {
+            cp1 * cp2 < 1e-12 -> hp1 + hp2
+            kotlin.math.abs(hp1 - hp2) <= 180.0 -> (hp1 + hp2) / 2.0
+            hp1 + hp2 < 360.0 -> (hp1 + hp2 + 360.0) / 2.0
+            else -> (hp1 + hp2 - 360.0) / 2.0
+        }
+        val t = 1.0 - 0.17 * kotlin.math.cos(Math.toRadians(hpBar - 30.0)) +
+            0.24 * kotlin.math.cos(Math.toRadians(2.0 * hpBar)) +
+            0.32 * kotlin.math.cos(Math.toRadians(3.0 * hpBar + 6.0)) -
+            0.20 * kotlin.math.cos(Math.toRadians(4.0 * hpBar - 63.0))
+        val sl = 1.0 + 0.015 * (lBar - 50.0) * (lBar - 50.0) / kotlin.math.sqrt(20.0 + (lBar - 50.0) * (lBar - 50.0))
+        val sc = 1.0 + 0.045 * cpBar
+        val sh = 1.0 + 0.015 * cpBar * t
+        val deltaTheta = 30.0 * Math.exp(-((hpBar - 275.0) / 25.0) * ((hpBar - 275.0) / 25.0))
+        val rc = 2.0 * kotlin.math.sqrt(Math.pow(cpBar, 7.0) / (Math.pow(cpBar, 7.0) + Math.pow(25.0, 7.0)))
+        val rt = -rc * kotlin.math.sin(Math.toRadians(2.0 * deltaTheta))
+        val x = dL / sl
+        val y = dC / sc
+        val z = dH / sh
+        return kotlin.math.sqrt((x * x + y * y + z * z + rt * y * z).coerceAtLeast(0.0))
     }
 
     private fun rgbToLab(r0: Int, g0: Int, b0: Int): DoubleArray {

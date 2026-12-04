@@ -640,7 +640,7 @@ class MainActivity : AppCompatActivity() {
         val bmp = lastPreview ?: return
         val iv = ensureFloatPreview()
         val d = resources.displayMetrics.density
-        val gap = (38f * d).toInt() // kira-kira 1 cm
+        val gap = (56f * d).toInt() // kira-kira 1,5 cm; beri ruang lebih agar tidak terasa menempel
         val decor = window.decorView
         val decorLoc = IntArray(2)
         val anchorLoc = IntArray(2)

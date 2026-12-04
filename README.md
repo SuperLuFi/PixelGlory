@@ -14,7 +14,7 @@ Both modes use the same floating control bar and the same user-selected canvas a
 - Palette source: `ExtendedPalette.kt`, generated in exact index order from `extended_palette_256_final.csv` in the supplied Python v1.2.0 source.
 - Geometry: `ExtendedPlanner.kt` derives pitch, origin and drag distance from the selected palette rectangle.
 - Split indices: `13, 27, 48, 62, 83, 97, 118, 132, 153, 167, 188, 202, 223, 237`.
-- Quantization: Lab or Classic RGB matching, Pillow-compatible color boost, Floyd–Steinberg dither residual clamp ±64, alpha below 32 is transparent.
+- Quantization: Extended256 Lab matching uses CIEDE2000; Dither uses edge-aware serpentine Floyd–Steinberg diffusion to reduce error bleeding across strong image boundaries. Pillow-compatible color boost remains optional; alpha below 32 is transparent.
 - Gesture input: continuous chained strokes (API 26+), two half-distance page drags, ease-out, 350 ms default hold, 1500 ms default settle.
 - Safe tap: Move settle 20 ms, Click hold 45 ms, After release 45 ms. All three timings are adjustable in the Extended256 settings panel.
 - Pause/Continue: seeks the nearest endpoint, restores the active page and reselects the last color before continuing.

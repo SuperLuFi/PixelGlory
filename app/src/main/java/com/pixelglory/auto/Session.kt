@@ -18,7 +18,7 @@ object Session {
 
     // Pengaturan.
     var sampling: Sampling = Sampling.SHARP
-    var ditherAmount: Float = 0.75f
+    var ditherAmount: Float = 0.35f
     var autoResize: Boolean = true
     var cropMode: CropMode = CropMode.CENTER_SQUARE
     @Volatile var speedSeconds: Double = 0.08
@@ -65,7 +65,7 @@ object Session {
         matchingMetric = runCatching { MatchingMetric.valueOf(p.getString("matchingMetric", "LAB") ?: "LAB") }.getOrDefault(MatchingMetric.LAB)
         colorBoost = p.getFloat("colorBoost", 0f).coerceIn(0f, 100f)
         sampling = Sampling.values()[p.getInt("sampling", 0).coerceIn(0, 2)]
-        ditherAmount = p.getFloat("dither", 0.75f)
+        ditherAmount = p.getFloat("dither", 0.35f)
         autoResize = p.getBoolean("autoResize", true)
         cropMode = CropMode.values()[p.getInt("crop", 0).coerceIn(0, 1)]
         speedSeconds = p.getFloat("speed", 0.08f).toDouble()
