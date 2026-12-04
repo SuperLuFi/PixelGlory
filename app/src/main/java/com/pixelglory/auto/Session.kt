@@ -45,6 +45,7 @@ object Session {
     @Volatile var calibrationScreenHeight: Int = 0
     @Volatile var overlayFolded: Boolean = false
     @Volatile var extendedTestMode: Boolean = false
+    @Volatile var extendedDrawDrag: Boolean = true
 
     private const val PREFS = "pixelglory"
 
@@ -81,6 +82,7 @@ object Session {
         calibrationScreenHeight = p.getInt("calibrationScreenHeight", 0)
         overlayFolded = p.getBoolean("overlayFolded", false)
         extendedTestMode = p.getBoolean("extendedTestMode", false)
+        extendedDrawDrag = p.getBoolean("extDrawDrag", true)
     }
 
     fun save(ctx: Context) {
@@ -116,6 +118,7 @@ object Session {
             putInt("calibrationScreenHeight", calibrationScreenHeight)
             putBoolean("overlayFolded", overlayFolded)
             putBoolean("extendedTestMode", extendedTestMode)
+            putBoolean("extDrawDrag", extendedDrawDrag)
         }.apply()
     }
 

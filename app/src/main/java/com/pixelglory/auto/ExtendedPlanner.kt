@@ -40,7 +40,11 @@ data class ExtendedAction(
     val x: Float = 0f,
     val y: Float = 0f,
     val colorIndex: Int = -1,
-    val pixelIndex: Int = -1
+    val pixelIndex: Int = -1,
+    // Khusus aksi LINE: titik akhir seretan dan jumlah piksel yang dilewati.
+    val x2: Float = 0f,
+    val y2: Float = 0f,
+    val length: Int = 1
 )
 
 object ExtendedPlanner {
@@ -108,7 +112,43 @@ object ExtendedPlanner {
         return out
     }
 
-    fun generateQueue(indices: IntArray, size: Int, canvas: RectF, c: ExtendedCalibration): List<ExtendedAction> {
+    /** Garis lurus piksel sewarna: dari [start] sampai [end], sebanyak [length] piksel. */
+    data class Segment(val start: Int, val end: Int, val length: Int)
+
+    /** Panjang minimal agar diseret; garis lebih pendek diketuk satu per satu. */
+    private const val MIN_DRAG = 3
+
+    /**
+     * Pecah piksel satu warna menjadi garis mendatar/tegak. Setiap piksel masuk tepat
+     * satu segmen dan garis tidak pernah melewati piksel warna lain.
+     */
+    fun segments(pixels: List<Int>, size: Int): List<Segment> {
+        val left = pixels.toSortedSet()
+        val out = mutableListOf<Segment>()
+        while (left.isNotEmpty()) {
+            val p = left.first()
+            var across = 1
+            while (p % size + across < size && (p + across) in left) across++
+            var down = 1
+            while ((p + down * size) in left) down++
+            val step = if (across >= down) 1 else size
+            val length = maxOf(across, down)
+            if (length >= MIN_DRAG) {
+                for (k in 0 until length) left.remove(p + k * step)
+                out += Segment(p, p + (length - 1) * step, length)
+            } else {
+                left.remove(p)
+                out += Segment(p, p, 1)
+            }
+        }
+        return out
+    }
+
+    /** Lama satu seretan di canvas, sebanding jumlah piksel agar tidak ada yang terlewat. */
+    fun lineDurationMs(length: Int): Long = maxOf(150L, length * 35L)
+
+    fun generateQueue(indices: IntArray, size: Int, canvas: RectF, c: ExtendedCalibration,
+        drag: Boolean = false): List<ExtendedAction> {
         val groups = groupPixelsByPage(indices, c)
         val out = mutableListOf<ExtendedAction>()
         for ((kind, page) in route(groups)) {
@@ -126,12 +166,15 @@ object ExtendedPlanner {
                     "Warna $color berada di luar area kerja palet. Periksa kalibrasi."
                 }
                 out += ExtendedAction("COLOR", page, pos.x.toFloat(), pos.y.toFloat(), color)
-                for (pixel in pixels) {
-                    val sx = canvas.width() / size
-                    val sy = canvas.height() / size
-                    val x = canvas.left + sx * (pixel % size) + sx * .5f
-                    val y = canvas.top + sy * (pixel / size) + sy * .5f
-                    out += ExtendedAction("PIXEL", page, x, y, color, pixel)
+                val sx = canvas.width() / size
+                val sy = canvas.height() / size
+                fun px(pixel: Int) = canvas.left + sx * (pixel % size) + sx * .5f
+                fun py(pixel: Int) = canvas.top + sy * (pixel / size) + sy * .5f
+                val parts = if (drag) segments(pixels, size) else pixels.map { Segment(it, it, 1) }
+                for (part in parts) {
+                    out += ExtendedAction(if (part.length > 1) "LINE" else "PIXEL", page,
+                        px(part.start), py(part.start), color, part.start,
+                        px(part.end), py(part.end), part.length)
                 }
             }
         }
@@ -141,7 +184,7 @@ object ExtendedPlanner {
     fun estimateSeconds(indices: IntArray, speed: Double, c: ExtendedCalibration,
         moveSettle: Long = 20, clickHold: Long = 45, afterRelease: Long = 45,
         holdDrag: Long = 350, settleDrag: Long = 1500, dragDuration: Long = 900,
-        scrollDelay: Long = 600, testMode: Boolean = false): Double {
+        scrollDelay: Long = 600, testMode: Boolean = false, drag: Boolean = false): Double {
         val painted = indices.count { it >= 0 }
         if (painted == 0) return 0.0
         val groups = groupPixelsByPage(indices, c)
@@ -157,7 +200,18 @@ object ExtendedPlanner {
         val pageTime = moves * (dragDuration / 1000.0 + holdDrag / 1000.0 + settleDrag / 1000.0 + scrollDelay / 1000.0)
         val resetSwipes = ceil((49.0 * c.pitchY) / (c.workArea.height().toDouble() - 50.0).coerceAtLeast(1.0))
         val resetTime = (resetSwipes * 0.32 + max(0.0, resetSwipes - 1.0) * 0.04 + 1.5)
+        var paint = painted * (2 * clickCycle + speed)
+        if (drag) {
+            val size = kotlin.math.sqrt(indices.size.toDouble()).toInt()
+            paint = indices.indices.filter { indices[it] >= 0 }.groupBy { indices[it] }.values.sumOf { pixels ->
+                segments(pixels, size).sumOf { part ->
+                    if (part.length == 1) 2 * clickCycle + speed
+                    // seretan + satu ketukan penutup di ujung garis
+                    else 2 * clickCycle + lineDurationMs(part.length) / 1000.0 - clickHold / 1000.0 + speed
+                }
+            }
+        }
         return resetTime + pageTime + colors * (2 * clickCycle + max(.04, speed * .7)) +
-            if (testMode) 0.0 else painted * (2 * clickCycle + speed)
+            if (testMode) 0.0 else paint
     }
 }

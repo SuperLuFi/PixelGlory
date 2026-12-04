@@ -62,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sliderDragSettle: Slider
     private lateinit var swEaseOut: MaterialSwitch
     private lateinit var swExtendedTest: MaterialSwitch
+    private lateinit var swDrawDrag: MaterialSwitch
     private lateinit var spSampling: Spinner
     private lateinit var spCrop: Spinner
     private lateinit var rowDither: View
@@ -117,6 +118,7 @@ class MainActivity : AppCompatActivity() {
         sliderDragSettle = findViewById(R.id.sliderDragSettle)
         swEaseOut = findViewById(R.id.swEaseOut)
         swExtendedTest = findViewById(R.id.swExtendedTest)
+        swDrawDrag = findViewById(R.id.swDrawDrag)
         spSampling = findViewById(R.id.spSampling)
         spCrop = findViewById(R.id.spCrop)
         rowDither = findViewById(R.id.rowDither)
@@ -373,6 +375,7 @@ class MainActivity : AppCompatActivity() {
         sliderDragSettle.value = Session.extendedDragSettleMs.toFloat()
         swEaseOut.isChecked = Session.extendedEaseOut
         swExtendedTest.isChecked = Session.extendedTestMode
+        swDrawDrag.isChecked = Session.extendedDrawDrag
         spSampling.setSelection(Session.sampling.ordinal)
         spCrop.setSelection(Session.cropMode.ordinal)
         swAutoResize.isChecked = Session.autoResize
@@ -457,6 +460,12 @@ class MainActivity : AppCompatActivity() {
         swEaseOut.setOnCheckedChangeListener { _, checked ->
             if (binding) return@setOnCheckedChangeListener
             Session.extendedEaseOut = checked; changed()
+        }
+        swDrawDrag.setOnCheckedChangeListener { _, checked ->
+            if (binding) return@setOnCheckedChangeListener
+            Session.extendedDrawDrag = checked
+            DrawService.instance?.resetRun() // antrean lama tidak sesuai metode baru
+            changed()
         }
         swExtendedTest.setOnCheckedChangeListener { _, checked ->
             if (binding) return@setOnCheckedChangeListener
@@ -558,7 +567,8 @@ class MainActivity : AppCompatActivity() {
                         q.indices, Session.speedSeconds, c,
                         Session.extendedMoveSettleMs, Session.extendedClickHoldMs, Session.extendedAfterReleaseMs,
                         Session.extendedDragHoldMs, Session.extendedDragSettleMs,
-                        Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedTestMode
+                        Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedTestMode,
+                        Session.extendedDrawDrag
                     )
                 }.getOrDefault(0.0)
             } else Planner.estimateSeconds(q.indices, Session.speedSeconds)

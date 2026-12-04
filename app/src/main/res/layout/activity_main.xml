@@ -434,6 +434,12 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="Mode tes: pilih warna saja (tanpa gambar canvas)" />
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/swDrawDrag"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Gambar dengan seret (garis sewarna sekali tarik)" />
                         </LinearLayout>
 
                         <TextView

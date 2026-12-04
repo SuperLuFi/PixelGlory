@@ -332,7 +332,7 @@ class DrawService : AccessibilityService() {
                     dm.x, dm.y)
             } catch (e: Exception) { toast("Kalibrasi Extended256: ${e.message ?: e.javaClass.simpleName}"); return }
             extendedCalibration = calibration
-            extendedQueue = try { ExtendedPlanner.generateQueue(indices, Session.size, canvas, calibration) }
+            extendedQueue = try { ExtendedPlanner.generateQueue(indices, Session.size, canvas, calibration, Session.extendedDrawDrag) }
                 catch (e: Exception) { toast("Rencana Extended256: ${e.message ?: e.javaClass.simpleName}"); return }
             queue = emptyList()
             dragCoords = null
@@ -452,6 +452,14 @@ class DrawService : AccessibilityService() {
                         delay((Session.speedSeconds * 1000.0).toLong())
                     }
                 }
+                "LINE" -> {
+                    if (!Session.extendedTestMode) {
+                        dragCanvasSafe(item, moveSettle, afterRelease)
+                        // Ketuk ujung garis supaya piksel terakhir pasti terisi.
+                        clickCanvasSafe(item.x2, item.y2, moveSettle, clickHold, afterRelease)
+                        delay((Session.speedSeconds * 1000.0).toLong())
+                    }
+                }
                 // PAGE/RESET tidak perlu aksi: posisi palet dibaca langsung dari layar.
             }
             i++
@@ -537,6 +545,17 @@ class DrawService : AccessibilityService() {
         }
         delay(moveSettle)
         dispatchTapOrThrow(x, y, clickHold)
+        delay(afterRelease)
+    }
+
+    private suspend fun dragCanvasSafe(a: ExtendedAction, moveSettle: Long, afterRelease: Long) {
+        val canvas = Session.canvas ?: error("Area canvas belum tersedia.")
+        require(canvas.contains(a.x, a.y) && canvas.contains(a.x2, a.y2)) { "Seretan keluar dari area canvas." }
+        delay(moveSettle)
+        dispatchSingleStroke(
+            Path().apply { moveTo(clampX(a.x), clampY(a.y)); lineTo(clampX(a.x2), clampY(a.y2)) },
+            ExtendedPlanner.lineDurationMs(a.length)
+        )
         delay(afterRelease)
     }
 
