@@ -635,28 +635,45 @@ class MainActivity : AppCompatActivity() {
         return iv
     }
 
-    private fun statusBarTop(): Int =
-        ViewCompat.getRootWindowInsets(window.decorView)
-            ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
-
-    /** Letakkan di sisi layar yang berlawanan dengan slider supaya tidak menutupinya. */
+    /** Posisi jendela melayang berlawanan sisi vertikal dari slider aktif, selalu di tengah layar. */
     private fun showFloatPreview(anchor: View) {
         val bmp = lastPreview ?: return
         val iv = ensureFloatPreview()
         val d = resources.displayMetrics.density
-        val loc = IntArray(2); anchor.getLocationOnScreen(loc)
-        val sliderInUpperHalf = loc[1] + anchor.height / 2 < resources.displayMetrics.heightPixels / 2
+        val gap = (38f * d).toInt() // kira-kira 1 cm
+        val decor = window.decorView
+        val decorLoc = IntArray(2)
+        val anchorLoc = IntArray(2)
+        decor.getLocationOnScreen(decorLoc)
+        anchor.getLocationOnScreen(anchorLoc)
+        val decorHeight = decor.height.coerceAtLeast(resources.displayMetrics.heightPixels)
+        val decorWidth = decor.width.coerceAtLeast(resources.displayMetrics.widthPixels)
+        val side = (iv.layoutParams?.width ?: minOf((decorWidth * 0.42f).toInt(), (200 * d).toInt()))
+        val anchorCenterY = anchorLoc[1] + anchor.height / 2
+        val screenCenterY = decorLoc[1] + decorHeight / 2
+        val anchorAboveCenter = anchorCenterY < screenCenterY
+        val safeTop = ViewCompat.getRootWindowInsets(decor)
+            ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+        val safeBottom = ViewCompat.getRootWindowInsets(decor)
+            ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        val anchorTopInDecor = anchorLoc[1] - decorLoc[1]
+        val anchorBottomInDecor = anchorTopInDecor + anchor.height
+        val desiredTop = if (anchorAboveCenter) anchorBottomInDecor + gap
+            else anchorTopInDecor - gap - side
+        val minTop = safeTop + (8 * d).toInt()
+        val maxTop = (decorHeight - safeBottom - side - (8 * d).toInt()).coerceAtLeast(minTop)
+        val top = desiredTop.coerceIn(minTop, maxTop)
         val lp = iv.layoutParams as FrameLayout.LayoutParams
-        if (sliderInUpperHalf) {
-            lp.gravity = Gravity.END or Gravity.BOTTOM
-            lp.topMargin = 0; lp.bottomMargin = (96 * d).toInt()
-        } else {
-            lp.gravity = Gravity.END or Gravity.TOP
-            lp.bottomMargin = 0; lp.topMargin = statusBarTop() + (12 * d).toInt()
-        }
+        lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        lp.leftMargin = 0
+        lp.rightMargin = 0
+        lp.topMargin = top
+        lp.bottomMargin = 0
         iv.layoutParams = lp
         iv.setImageBitmap(bmp)
-        iv.animate().cancel(); iv.alpha = 1f; iv.visibility = View.VISIBLE
+        iv.animate().cancel()
+        iv.alpha = 1f
+        iv.visibility = View.VISIBLE
     }
 
     private fun fadeOutFloatPreview() {

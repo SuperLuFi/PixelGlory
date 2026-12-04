@@ -39,6 +39,15 @@ object ZoomDetector {
     }
     private fun isDark(c: Int): Boolean =
         ((c ushr 16) and 255) + ((c ushr 8) and 255) + (c and 255) < 260
+
+    /** Proporsi piksel gelap pada satu baris di bagian dalam thumb/rel. */
+    private fun darkFraction(pix: IntArray, w: Int, y: Int, x0: Int, x1: Int): Float {
+        if (y !in 0 until (pix.size / w) || x1 <= x0) return 0f
+        var dark = 0
+        val count = x1 - x0
+        for (x in x0 until x1) if (isDark(pix[y * w + x])) dark++
+        return dark.toFloat() / count
+    }
     private fun luma(c: Int): Double =
         (((c ushr 16) and 255) * 299 + ((c ushr 8) and 255) * 587 + (c and 255) * 114) / 1000.0
 
@@ -145,14 +154,32 @@ object ZoomDetector {
         val width = rightI - leftI; val widthK = width / k
         if (widthK < 1410f || widthK > 1472f) throw DetectionException(
             "Lebar kanvas zoom tidak masuk akal (${"%.0f".format(widthK)}, seharusnya 1410..1472).", "$info; kiri=$leftI kanan=$rightI")
-        val txf = (thumb.l + thumb.r + 1) / 2f; val tx = txf.toInt().coerceIn(0, w - 1)
-        val above = (thumb.t - (4 * k).roundToInt()).coerceAtLeast(0)
-        if (isDark(pix[above * w + tx])) throw DetectionException("Gulir kanvas belum mentok ATAS. Gulir ke atas lalu ulangi screenshot.", info)
-        val belowStart = thumb.b + 1; val belowProbe = (belowStart + (4 * k).roundToInt()).coerceAtMost(h - 1)
-        if (!isDark(pix[belowProbe * w + tx])) throw DetectionException("Tidak ada trek gelap di bawah thumb: zoom 200% tidak aktif.", info)
-        var yEnd = belowStart; while (yEnd < h && isDark(pix[yEnd * w + tx]) ) yEnd++
-        val trackBottom = yEnd.toFloat(); val ratio = (trackBottom - thumb.t) / thumb.h
-        if (ratio < 1.6f || ratio > 2.4f) throw DetectionException("Panjang trek tidak sesuai (rasio trek/thumb ${"%.2f".format(ratio)}, seharusnya ±2).", info)
+        val txf = (thumb.l + thumb.r + 1) / 2f
+        // Jangan mengandalkan satu kolom: tepi, highlight, dan kompresi screenshot bisa
+        // memutus garis gelap pada satu piksel kolom. Gunakan voting area bagian dalam rel.
+        val trackX0 = (thumb.l + max(2, (2 * k).roundToInt())).coerceAtMost(thumb.r)
+        val trackX1 = (thumb.r + 1 - max(2, (2 * k).roundToInt())).coerceAtLeast(trackX0 + 1)
+        val probeOffset = (4 * k).roundToInt().coerceAtLeast(2)
+        val above = (thumb.t - probeOffset).coerceAtLeast(0)
+        if (darkFraction(pix, w, above, trackX0, trackX1) >= 0.55f) {
+            throw DetectionException("Gulir kanvas belum mentok ATAS. Gulir ke atas lalu ulangi screenshot.", info)
+        }
+        val belowStart = thumb.b + 1
+        val belowProbe = (belowStart + probeOffset).coerceAtMost(h - 1)
+        if (darkFraction(pix, w, belowProbe, trackX0, trackX1) < 0.55f) {
+            throw DetectionException("Tidak ada trek gelap di bawah thumb: zoom 200% tidak aktif.", info)
+        }
+        // Mulai dari titik probe yang sudah melewati fringe antialias tepat di bawah thumb.
+        // Mulai di thumb.b+1 membuat scan berhenti pada satu baris transisi kuning/gelap.
+        var yEnd = belowProbe
+        val minDarkVotes = 0.55f
+        while (yEnd < h && darkFraction(pix, w, yEnd, trackX0, trackX1) >= minDarkVotes) yEnd++
+        val trackBottom = yEnd.toFloat()
+        val ratio = (trackBottom - thumb.t) / thumb.h
+        if (ratio < 1.6f || ratio > 2.4f) throw DetectionException(
+            "Panjang trek tidak sesuai (rasio trek/thumb ${"%.2f".format(ratio)}, seharusnya ±2).",
+            "$info; relX=$trackX0..$trackX1; trekY=$thumb.t..$trackBottom; votes=${"%.2f".format(darkFraction(pix, w, belowProbe, trackX0, trackX1))}"
+        )
         val rowP = rowProfile(pix, w, h, (leftI + 8 * k).toInt(), (rightI - 8 * k).toInt())
         val (topI, _) = snapEdge(rowP, (thumb.t + 11 * k).roundToInt(), radius, n)
         val bottomEdge = topI + width / 2f
