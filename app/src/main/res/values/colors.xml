@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="pg_bg">#F4F3FA</color>
+    <!-- Royal Violet + Emas (tema terang) -->
+    <color name="pg_bg">#FAF8FF</color>
     <color name="pg_card">#FFFFFF</color>
-    <color name="pg_tile">#EEECF8</color>
-    <color name="pg_stroke">#DAD6EE</color>
-    <color name="pg_text">#1B1930</color>
-    <color name="pg_text_dim">#6B6882</color>
-    <color name="pg_primary">#5B4BD6</color>
+    <color name="pg_tile">#F1ECFE</color>
+    <color name="pg_stroke">#E2D9F7</color>
+    <color name="pg_text">#1E1535</color>
+    <color name="pg_text_dim">#6E6389</color>
+    <color name="pg_primary">#6D28D9</color>
     <color name="pg_on_primary">#FFFFFF</color>
-    <color name="pg_danger_container">#FDE3E6</color>
-    <color name="pg_on_danger_container">#7A0F1B</color>
-    <color name="pg_gold">#F5B83D</color>
-    <color name="pg_ok">#22C55E</color>
-    <color name="pg_header_start">#1B1640</color>
-    <color name="pg_header_end">#4A3BC4</color>
+    <color name="pg_danger_container">#F1ECFE</color>
+    <color name="pg_on_danger_container">#4C1D95</color>
+    <color name="pg_gold">#E6C268</color>
+    <color name="pg_ok">#A78BFA</color>
+    <color name="pg_header_start">#14092B</color>
+    <color name="pg_header_end">#5B2FB8</color>
+    <color name="pg_overlay_bg">#15101F</color>
+    <color name="pg_overlay_icon">#EDE9FE</color>
 </resources>

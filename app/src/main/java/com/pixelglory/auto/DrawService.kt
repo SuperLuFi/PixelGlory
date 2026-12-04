@@ -10,6 +10,10 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.graphics.Typeface
+import android.view.ViewGroup
+import android.widget.TextView
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
@@ -54,6 +58,38 @@ class DrawService : AccessibilityService() {
     private var barParams: WindowManager.LayoutParams? = null
     private var playBtn: CircleIconButton? = null
     private var stopBtn: CircleIconButton? = null
+    private var timerView: TextView? = null
+    private var timerJob: Job? = null
+
+    /** Pengaturan yang dipakai run ini: di-"foto" saat Mulai dan saat lanjut dari jeda. */
+    private class RunCfg(
+        var speed: Double, val moveSettle: Long, val clickHold: Long, val afterRelease: Long,
+        val dragHold: Long, val dragSettle: Long, val dragDuration: Long, val scrollDelay: Long,
+        val easeOut: Boolean, val testMode: Boolean, val startDelay: Double
+    )
+
+    private fun snapshotCfg() = RunCfg(
+        Session.speedSeconds, Session.extendedMoveSettleMs, Session.extendedClickHoldMs,
+        Session.extendedAfterReleaseMs, Session.extendedDragHoldMs, Session.extendedDragSettleMs,
+        Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedEaseOut,
+        Session.extendedTestMode, Session.startDelaySeconds
+    )
+
+    private var cfg: RunCfg = snapshotCfg()
+
+    // Timer sisa waktu.
+    private var suffix = DoubleArray(1)       // suffix[i] = jumlah bobot (ms) item i..akhir
+    private var weights = DoubleArray(0)
+    private var activeMs = 0.0                // waktu nyata yang terpakai (tanpa jeda)
+    private var expectedMs = 0.0              // waktu menurut bobot untuk item yang sudah selesai
+    private var lastTickMs = 0L
+    private var remainingAtTick = 0.0         // detik
+    private var timerLive = false             // true setelah hitung mundur awal selesai
+    private var curIndex = 0
+    private var idleEstimate = 0.0
+    private var doneUntilMs = 0L
+    private var speedLabelUntilMs = 0L
+    private var progressFraction = 0f
 
     private var state = RunState.IDLE
     private var pauseFlag = false
@@ -123,40 +159,106 @@ class DrawService : AccessibilityService() {
     fun showFloating() {
         if (bar != null) return
         val d = density
-        val size = (48 * d).toInt()
-        val gap = (6 * d).toInt()
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(0xCC1E1E24.toInt()); cornerRadius = 30 * d }
-            setPadding(gap, gap, gap, gap)
-        }
-        val play = CircleIconButton(this, CircleIconButton.Kind.PLAY)
-        val stop = CircleIconButton(this, CircleIconButton.Kind.STOP)
-        for (b in listOf(play, stop)) {
-            container.addView(b, LinearLayout.LayoutParams(size, size).apply { setMargins(0, gap / 2, 0, gap / 2) })
-        }
-        val params = WindowManager.LayoutParams(
+        barParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = (8 * d).toInt(); y = (120 * d).toInt() }
+        idleEstimate = Estimate.totalSeconds()
+        rebuildBar()
+        timerJob?.cancel()
+        timerJob = scope.launch {
+            while (true) {
+                refreshTimer()
+                delay(500)
+            }
+        }
+    }
+
+    /** Susun ulang isi bar: mode penuh atau mode mini (play + timer + buka lipatan). */
+    private fun rebuildBar() {
+        val params = barParams ?: return
+        bar?.let { runCatching { wm.removeView(it) } }
+        val d = density
+        val folded = Session.overlayFolded
+        val pad = (6 * d).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            // Kaca gelap agak transparan, satu warna aksen tipis di tepi.
+            background = GradientDrawable().apply {
+                setColor(0xCC15101F.toInt())
+                cornerRadius = 22 * d
+                setStroke(maxOf(1, d.toInt()), 0x4DA78BFA)
+            }
+            setPadding(pad, pad, pad, pad)
+        }
+        fun lp(w: Int, h: Int, top: Int = 3) =
+            LinearLayout.LayoutParams((w * d).toInt(), (h * d).toInt()).apply { topMargin = (top * d).toInt() }
+
+        val play = CircleIconButton(this, CircleIconButton.Kind.PLAY)
+        container.addView(play, lp(46, 46, 0))
         attachDragAndTap(play, params, onTap = { onPlayTapped() }, onLong = { stopAndClose() })
-        attachDragAndTap(stop, params, onTap = { onStopTapped() })
+
+        var stop: CircleIconButton? = null
+        if (!folded) {
+            stop = CircleIconButton(this, CircleIconButton.Kind.STOP)
+            container.addView(stop, lp(38, 38, 6))
+            attachDragAndTap(stop, params, onTap = { onStopTapped() })
+
+            val speedRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val slower = CircleIconButton(this, CircleIconButton.Kind.SLOWER)
+            val faster = CircleIconButton(this, CircleIconButton.Kind.FASTER)
+            speedRow.addView(slower, LinearLayout.LayoutParams((32 * d).toInt(), (26 * d).toInt()))
+            speedRow.addView(faster, LinearLayout.LayoutParams((32 * d).toInt(), (26 * d).toInt())
+                .apply { marginStart = (4 * d).toInt() })
+            container.addView(speedRow, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (6 * d).toInt() })
+            attachDragAndTap(slower, params, onTap = { changeSpeed(-1) })
+            attachDragAndTap(faster, params, onTap = { changeSpeed(+1) })
+        }
+
+        val timer = TextView(this).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = 12f
+            setTextColor(0xFFEDE9FE.toInt())
+            gravity = Gravity.CENTER
+            minWidth = (64 * d).toInt()
+        }
+        container.addView(timer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = (6 * d).toInt() })
+        attachDragAndTap(timer, params, onTap = {})
+
+        val fold = CircleIconButton(this, if (folded) CircleIconButton.Kind.UNFOLD else CircleIconButton.Kind.FOLD)
+        container.addView(fold, lp(40, 22, 2))
+        attachDragAndTap(fold, params, onTap = {
+            Session.overlayFolded = !Session.overlayFolded
+            Session.save(this)
+            rebuildBar()
+        })
+
         wm.addView(container, params)
         bar = container
-        barParams = params
         playBtn = play
         stopBtn = stop
+        timerView = timer
+        play.progress = progressFraction
         refreshPlayButton()
+        refreshTimer()
     }
 
     private fun hideFloating() {
+        timerJob?.cancel()
+        timerJob = null
         bar?.let { runCatching { wm.removeView(it) } }
         bar = null
         barParams = null
         playBtn = null
         stopBtn = null
+        timerView = null
     }
 
     /** Tap = aksi; geser = pindahkan bar; tekan lama (opsional) = aksi lain. */
@@ -228,6 +330,110 @@ class DrawService : AccessibilityService() {
             else CircleIconButton.Kind.PLAY
     }
 
+    // ------------------------------------------------------------------ kecepatan dan timer
+    /** delta -1 = lebih lambat, +1 = lebih cepat. Berlaku langsung, juga saat run berjalan. */
+    private fun changeSpeed(delta: Int) {
+        val level = (Session.nearestSpeedLevel(cfg.speed) + delta).coerceIn(0, Session.SPEED_LEVELS.size - 1)
+        val speed = Session.SPEED_LEVELS[level]
+        cfg.speed = speed
+        Session.speedSeconds = speed
+        Session.save(this)
+        speedLabelUntilMs = SystemClock.elapsedRealtime() + 1200
+        if (state == RunState.IDLE) idleEstimate = Estimate.totalSeconds(speed)
+        else if (timerLive) rebuildWeights(curIndex)
+        refreshTimer()
+    }
+
+    private val speedNames = arrayOf("Sangat pelan", "Pelan", "Normal", "Cepat", "Sangat cepat")
+
+    /** Bobot waktu (ms) tiap item antrean menurut pengaturan saat ini. */
+    private fun itemWeight(i: Int): Double {
+        val click = (cfg.moveSettle + cfg.clickHold + cfg.afterRelease).toDouble()
+        return if (runPaletteMode == PaletteMode.EXTENDED256) {
+            val a = extendedQueue[i]
+            when (a.kind) {
+                "COLOR" -> 1800.0 + 2 * click + max(40.0, cfg.speed * 700.0)
+                "PIXEL" -> if (cfg.testMode) 0.0 else 2 * click + cfg.speed * 1000.0
+                "DRAG" -> if (cfg.testMode) 0.0 else
+                    cfg.moveSettle + ExtendedPlanner.dragDurationMs(a.length) + cfg.afterRelease + click + cfg.speed * 1000.0
+                else -> 0.0
+            }
+        } else {
+            val delayMs = cfg.speed * 1000.0
+            when (queue[i].type) {
+                WorkType.DRAG_UP, WorkType.DRAG_DOWN -> 3 * (320.0 + 40.0) + 1500.0
+                WorkType.CLICK_COLOR -> 25.0 + max(40.0, delayMs * 0.7)
+                WorkType.CLICK_PIXEL -> 15.0 + delayMs
+                WorkType.WAIT -> delayMs
+            }
+        }
+    }
+
+    private fun queueSize(): Int =
+        if (runPaletteMode == PaletteMode.EXTENDED256) extendedQueue.size else queue.size
+
+    /** Hitung ulang bobot item dari indeks [from] ke akhir (mis. setelah kecepatan berubah). */
+    private fun rebuildWeights(from: Int) {
+        val n = queueSize()
+        if (weights.size != n) weights = DoubleArray(n)
+        if (suffix.size != n + 1) suffix = DoubleArray(n + 1)
+        for (i in from until n) weights[i] = itemWeight(i)
+        suffix[n] = 0.0
+        for (i in n - 1 downTo 0) suffix[i] = suffix[i + 1] + weights[i]
+        remainingAtTick = correctedRemaining(curIndex)
+        lastTickMs = SystemClock.elapsedRealtime()
+    }
+
+    private fun correctedRemaining(i: Int): Double {
+        val factor = if (expectedMs > 4000.0) (activeMs / expectedMs).coerceIn(0.5, 3.0) else 1.0
+        return suffix[i.coerceIn(0, suffix.size - 1)] * factor / 1000.0
+    }
+
+    /** Dipanggil saat run benar-benar mulai (setelah hitung mundur awal). */
+    private fun beginTimer() {
+        weights = DoubleArray(0); suffix = DoubleArray(1)
+        activeMs = 0.0; expectedMs = 0.0; curIndex = 0
+        rebuildWeights(0)
+        remainingAtTick = suffix[0] / 1000.0
+        lastTickMs = SystemClock.elapsedRealtime()
+        timerLive = true
+    }
+
+    /** Dipanggil setelah item ke-(i-1) selesai; i = indeks item berikutnya. */
+    private fun progressTick(i: Int) {
+        val now = SystemClock.elapsedRealtime()
+        activeMs += (now - lastTickMs).toDouble()
+        lastTickMs = now
+        if (i - 1 in weights.indices) expectedMs += weights[i - 1]
+        curIndex = i
+        remainingAtTick = correctedRemaining(i)
+        progressFraction = if (weights.isEmpty()) 0f else i.toFloat() / weights.size
+        playBtn?.progress = progressFraction
+    }
+
+    /** Dipanggil saat pause berakhir: waktu jeda tidak dihitung dan pengaturan baru diambil. */
+    private fun onResumedFromPause() {
+        cfg = snapshotCfg()
+        if (timerLive) rebuildWeights(curIndex)
+        lastTickMs = SystemClock.elapsedRealtime()
+    }
+
+    private fun refreshTimer() {
+        val tv = timerView ?: return
+        val now = SystemClock.elapsedRealtime()
+        tv.text = when {
+            now < speedLabelUntilMs -> speedNames[Session.nearestSpeedLevel(cfg.speed)]
+            now < doneUntilMs -> "Selesai ✓"
+            state == RunState.IDLE -> "≈ " + Estimate.format(idleEstimate)
+            !timerLive -> "Mulai…"
+            state == RunState.RUNNING && !pauseFlag -> {
+                val live = (remainingAtTick - (now - lastTickMs) / 1000.0).coerceAtLeast(0.0)
+                "≈ " + Estimate.format(live)
+            }
+            else -> "‖ " + Estimate.format(remainingAtTick)
+        }
+    }
+
     // ------------------------------------------------------------------ kontrol menggambar
     private fun barOverlapsDrawingArea(): Boolean {
         val b=bar ?: return false
@@ -286,8 +492,13 @@ class DrawService : AccessibilityService() {
         state = RunState.IDLE
         pauseFlag = false
         resumeIndex = 0
+        timerLive = false
+        curIndex = 0
+        progressFraction = 0f
+        idleEstimate = Estimate.totalSeconds()
         playBtn?.progress = 0f
         refreshPlayButton()
+        refreshTimer()
     }
 
     private fun stopAndClose() {
@@ -317,6 +528,8 @@ class DrawService : AccessibilityService() {
             return
         }
         runPaletteMode = Session.paletteMode
+        cfg = snapshotCfg()
+        timerLive = false
         if (runPaletteMode == PaletteMode.EXTENDED256) {
             val work = Session.paletteWork ?: run { toast("Upload screenshot layar game dulu di aplikasi"); return }
             if (Session.framePitchX <= 0f || Session.framePitchY <= 0f) { toast("Upload screenshot layar game dulu di aplikasi"); return }
@@ -330,10 +543,10 @@ class DrawService : AccessibilityService() {
                 ExtendedCalibration.derive(palette, work, Session.frameOriginX.toDouble(),
                     Session.frameOriginY.toDouble(), Session.framePitchX.toDouble(), Session.framePitchY.toDouble(),
                     dm.x, dm.y)
-            } catch (e: Exception) { toast("Kalibrasi Extended256: ${e.message ?: e.javaClass.simpleName}"); return }
+            } catch (e: Exception) { toast("Kalibrasi Pro: ${e.message ?: e.javaClass.simpleName}"); return }
             extendedCalibration = calibration
             extendedQueue = try { ExtendedPlanner.generateQueue(indices, Session.size, canvas, calibration, Session.extendedDrawDrag) }
-                catch (e: Exception) { toast("Rencana Extended256: ${e.message ?: e.javaClass.simpleName}"); return }
+                catch (e: Exception) { toast("Rencana Pro: ${e.message ?: e.javaClass.simpleName}"); return }
             queue = emptyList()
             dragCoords = null
         } else {
@@ -353,13 +566,15 @@ class DrawService : AccessibilityService() {
         pauseFlag = false
         state = RunState.RUNNING
         refreshPlayButton()
-        toast("Mulai dalam ${"%.1f".format(Session.startDelaySeconds)} dtk. Pindah ke game!")
+        toast("Mulai dalam ${"%.1f".format(cfg.startDelay)} dtk. Pindah ke game!")
 
         job = scope.launch {
             try {
-                delay((Session.startDelaySeconds * 1000).toLong())
+                delay((cfg.startDelay * 1000).toLong())
+                beginTimer()
                 execute()
                 toast("Selesai menggambar")
+                doneUntilMs = SystemClock.elapsedRealtime() + 4000
                 resetRun()
             } catch (e: CancellationException) {
                 throw e
@@ -383,7 +598,7 @@ class DrawService : AccessibilityService() {
         val q = queue
         val drag = dragCoords ?: return
         val total = q.size
-        val delayMs = Session.speedSeconds * 1000.0
+        var delayMs = cfg.speed * 1000.0
         var i = 0
         while (i < total) {
             if (pauseFlag) {
@@ -393,8 +608,10 @@ class DrawService : AccessibilityService() {
                 while (pauseFlag) delay(50)
                 state = RunState.RUNNING
                 refreshPlayButton()
+                onResumedFromPause()
                 resync(q, i, drag, delayMs)
             }
+            delayMs = cfg.speed * 1000.0
             val item = q[i]
             when (item.type) {
                 WorkType.DRAG_UP -> dupixelDrag(drag.upStart, drag.upEnd)
@@ -411,20 +628,17 @@ class DrawService : AccessibilityService() {
             }
             i++
             resumeIndex = i
-            playBtn?.progress = i.toFloat() / total
+            progressTick(i)
         }
     }
 
     private suspend fun executeExtended() {
         val q = extendedQueue
-        val calibration = extendedCalibration ?: error("Kalibrasi Extended256 belum tersedia.")
+        val calibration = extendedCalibration ?: error("Kalibrasi Pro belum tersedia.")
         val total = q.size
         var i = 0
         var lastColor = -1
         val dragger = PaletteScroll.Dragger(calibration)
-        val moveSettle = Session.extendedMoveSettleMs
-        val clickHold = Session.extendedClickHoldMs
-        val afterRelease = Session.extendedAfterReleaseMs
 
         if (q.isEmpty()) return
         while (i < total) {
@@ -435,37 +649,41 @@ class DrawService : AccessibilityService() {
                 while (pauseFlag) delay(50)
                 state = RunState.RUNNING
                 refreshPlayButton()
+                onResumedFromPause()
                 // Palet mungkin digeser saat jeda: cari dan pilih ulang warna terakhir.
                 if (lastColor >= 0) selectColor(calibration, dragger, lastColor)
             }
+            val moveSettle = cfg.moveSettle
+            val clickHold = cfg.clickHold
+            val afterRelease = cfg.afterRelease
             val item = q[i]
             when (item.kind) {
                 "COLOR" -> {
                     selectColor(calibration, dragger, item.colorIndex)
                     lastColor = item.colorIndex
-                    delay(max(40.0, Session.speedSeconds * 700.0).toLong())
+                    delay(max(40.0, cfg.speed * 700.0).toLong())
                 }
                 "PIXEL" -> {
-                    if (!Session.extendedTestMode) {
+                    if (!cfg.testMode) {
                         clickCanvasSafe(item.x, item.y, moveSettle, clickHold, afterRelease)
                         clickCanvasSafe(item.x, item.y, moveSettle, clickHold, afterRelease)
-                        delay((Session.speedSeconds * 1000.0).toLong())
+                        delay((cfg.speed * 1000.0).toLong())
                     }
                 }
                 "DRAG" -> {
-                    if (!Session.extendedTestMode) {
+                    if (!cfg.testMode) {
                         dragCanvasSafe(item, moveSettle, afterRelease)
                         // Ketuk ujung lintasan supaya piksel terakhir pasti terisi.
                         val end = item.path.last()
                         clickCanvasSafe(end.first, end.second, moveSettle, clickHold, afterRelease)
-                        delay((Session.speedSeconds * 1000.0).toLong())
+                        delay((cfg.speed * 1000.0).toLong())
                     }
                 }
                 // PAGE/RESET tidak perlu aksi: posisi palet dibaca langsung dari layar.
             }
             i++
             resumeIndex = i
-            playBtn?.progress = i.toFloat() / total
+            progressTick(i)
         }
     }
 
@@ -483,9 +701,9 @@ class DrawService : AccessibilityService() {
             val from = (c.workArea.centerY() + distance / 2.0).toFloat()
             val to = (c.workArea.centerY() - distance / 2.0).toFloat()
             val x = c.dragX.toFloat()
-            controlledDrag(x, from, x, to, Session.extendedDragDurationMs, Session.extendedDragHoldMs,
-                Session.extendedDragSettleMs, Session.extendedEaseOut)
-            delay(Session.extendedScrollDelayMs)
+            controlledDrag(x, from, x, to, cfg.dragDuration, cfg.dragHold,
+                cfg.dragSettle, cfg.easeOut)
+            delay(cfg.scrollDelay)
             val now = readPaletteScroll(c)
             dragger.learn(distance, now - scroll)
             stuck = if (abs(now - scroll) < 0.1) stuck + 1 else 0
@@ -494,8 +712,7 @@ class DrawService : AccessibilityService() {
         }
         val tapAt = point
         repeat(2) {
-            clickSafe(tapAt.first, tapAt.second, Session.extendedMoveSettleMs,
-                Session.extendedClickHoldMs, Session.extendedAfterReleaseMs)
+            clickSafe(tapAt.first, tapAt.second, cfg.moveSettle, cfg.clickHold, cfg.afterRelease)
         }
     }
 
@@ -519,7 +736,7 @@ class DrawService : AccessibilityService() {
     }
 
     private suspend fun captureScreen(): Bitmap? {
-        check(Build.VERSION.SDK_INT >= 30) { "Mode 256 warna memerlukan Android 11 atau lebih baru." }
+        check(Build.VERSION.SDK_INT >= 30) { "Mode Pro memerlukan Android 11 atau lebih baru." }
         return suspendCancellableCoroutine { cont ->
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
@@ -574,11 +791,11 @@ class DrawService : AccessibilityService() {
         durationMs: Long, holdMs: Long, settleMs: Long, easeOut: Boolean
     ) {
         require(Build.VERSION.SDK_INT >= 26) {
-            "Extended256 memerlukan Android API 26 atau lebih baru."
+            "Mode Pro memerlukan Android API 26 atau lebih baru."
         }
         require(durationMs >= 3L) { "Durasi drag harus minimal 3 ms." }
 
-        val c = extendedCalibration ?: error("Kalibrasi Extended256 belum tersedia.")
+        val c = extendedCalibration ?: error("Kalibrasi Pro belum tersedia.")
         require(c.workArea.contains(x1,y1) && c.workArea.contains(x2,y2)) {
             "Drag palet keluar dari area kerja. Run dibatalkan."
         }
@@ -665,7 +882,7 @@ class DrawService : AccessibilityService() {
             val accepted = dispatchGesture(gesture, callback, null)
             if (!accepted && cont.isActive) cont.resume(false)
         }
-        if (!ok) throw IllegalStateException("Android membatalkan gesture Extended256.")
+        if (!ok) throw IllegalStateException("Android membatalkan gesture (mode Pro).")
     }
 
     /** Pulihkan keadaan game setelah jeda: gulung palet lagi + pilih ulang warna terakhir. */

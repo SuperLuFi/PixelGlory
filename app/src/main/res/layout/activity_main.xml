@@ -319,14 +319,12 @@
                             android:layout_height="wrap_content"
                             android:text="Pengaturan"
                             android:textAppearance="@style/PG.Section" />
-
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
                             android:text="Mode palet"
                             android:textAppearance="@style/PG.Label" />
-
                         <Spinner
                             android:id="@+id/spPaletteMode"
                             android:layout_width="match_parent"
@@ -335,120 +333,19 @@
                             android:background="@drawable/bg_field"
                             android:paddingStart="8dp"
                             android:paddingEnd="36dp" />
-
-                        <LinearLayout
-                            android:id="@+id/rowExtended"
+                        <TextView
+                            android:id="@+id/tvModeNote"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:visibility="gone">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:text="Metode pencocokan warna"
-                                android:textAppearance="@style/PG.Label" />
-
-                            <Spinner
-                                android:id="@+id/spMetric"
-                                android:layout_width="match_parent"
-                                android:layout_height="48dp"
-                                android:layout_marginTop="6dp"
-                                android:background="@drawable/bg_field"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="36dp" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
-                                android:text="Color boost"
-                                android:textAppearance="@style/PG.Label" />
-
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/sliderColorBoost"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:valueFrom="0"
-                                android:valueTo="100"
-                                android:stepSize="5" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:text="Move settle (ms) · Click hold (ms) · After release (ms)"
-                                android:textAppearance="@style/PG.Label" />
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/sliderMoveSettle"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:valueFrom="5"
-                                android:valueTo="200"
-                                android:stepSize="5" />
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/sliderClickHold"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:valueFrom="5"
-                                android:valueTo="200"
-                                android:stepSize="5" />
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/sliderAfterRelease"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:valueFrom="5"
-                                android:valueTo="200"
-                                android:stepSize="5" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="8dp"
-                                android:text="Drag hold (ms) dan settle (ms)"
-                                android:textAppearance="@style/PG.Label" />
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/sliderDragHold"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:valueFrom="0"
-                                android:valueTo="1500"
-                                android:stepSize="50" />
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/sliderDragSettle"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:valueFrom="0"
-                                android:valueTo="5000"
-                                android:stepSize="100" />
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/swEaseOut"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="Ease-out saat seret palet" />
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/swExtendedTest"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="Mode tes: pilih warna saja (tanpa gambar canvas)" />
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/swDrawDrag"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="Gambar dengan seret (garis/bidang panjang sekali sentuh)" />
-                        </LinearLayout>
-
+                            android:layout_marginTop="6dp"
+                            android:textColor="@color/pg_text_dim"
+                            android:textSize="12sp" />
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
                             android:text="Ukuran kanvas (piksel per sisi)"
                             android:textAppearance="@style/PG.Label" />
-
                         <com.google.android.material.button.MaterialButtonToggleGroup
                             android:id="@+id/toggleSize"
                             android:layout_width="match_parent"
@@ -464,7 +361,6 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="16" />
-
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/size32"
                                 style="?attr/materialButtonOutlinedStyle"
@@ -472,7 +368,6 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="32" />
-
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/size64"
                                 style="?attr/materialButtonOutlinedStyle"
@@ -480,7 +375,6 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:text="64" />
-
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/size128"
                                 style="?attr/materialButtonOutlinedStyle"
@@ -489,7 +383,6 @@
                                 android:layout_weight="1"
                                 android:text="128" />
                         </com.google.android.material.button.MaterialButtonToggleGroup>
-
                         <TextView
                             android:id="@+id/lblLevel"
                             android:layout_width="wrap_content"
@@ -497,7 +390,6 @@
                             android:layout_marginTop="16dp"
                             android:text="Level warna"
                             android:textAppearance="@style/PG.Label" />
-
                         <Spinner
                             android:id="@+id/spLevel"
                             android:layout_width="match_parent"
@@ -506,14 +398,47 @@
                             android:background="@drawable/bg_field"
                             android:paddingStart="8dp"
                             android:paddingEnd="36dp" />
-
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:text="Kecepatan klik"
+                            android:textAppearance="@style/PG.Label" />
+                        <Spinner
+                            android:id="@+id/spSpeed"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_field"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="36dp" />
+                        <LinearLayout
+                            android:id="@+id/rowExtended"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="0dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Penguat warna (0 = warna asli)"
+                            android:textAppearance="@style/PG.Label" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderColorBoost"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="0"
+                            android:valueTo="100"
+                            android:stepSize="5" />
+                        </LinearLayout>
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="14dp"
                             android:text="Cara pengambilan sampel"
                             android:textAppearance="@style/PG.Label" />
-
                         <Spinner
                             android:id="@+id/spSampling"
                             android:layout_width="match_parent"
@@ -522,60 +447,161 @@
                             android:background="@drawable/bg_field"
                             android:paddingStart="8dp"
                             android:paddingEnd="36dp" />
-
                         <LinearLayout
                             android:id="@+id/rowDither"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
+                            android:layout_marginTop="0dp"
                             android:orientation="vertical"
                             android:visibility="gone">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Kekuatan dither"
-                                android:textAppearance="@style/PG.Label" />
-
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/sliderDither"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:valueFrom="0"
-                                android:valueTo="1"
-                                android:stepSize="0.05" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Kekuatan dither"
+                            android:textAppearance="@style/PG.Label" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderDither"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="0"
+                            android:valueTo="1"
+                            android:stepSize="0.05" />
                         </LinearLayout>
-
                         <com.google.android.material.materialswitch.MaterialSwitch
                             android:id="@+id/swAutoResize"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             android:text="Ubah ukuran gambar otomatis ke kanvas" />
-
                         <LinearLayout
                             android:id="@+id/rowCrop"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="0dp"
+                            android:orientation="vertical"
+                            android:visibility="visible">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Pemotongan"
-                                android:textAppearance="@style/PG.Label" />
-
-                            <Spinner
-                                android:id="@+id/spCrop"
-                                android:layout_width="match_parent"
-                                android:layout_height="48dp"
-                                android:layout_marginTop="6dp"
-                                android:background="@drawable/bg_field"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="36dp" />
+                            android:text="Pemotongan"
+                            android:textAppearance="@style/PG.Label" />
+                        <Spinner
+                            android:id="@+id/spCrop"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_field"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="36dp" />
                         </LinearLayout>
-
+                        <TextView
+                            android:id="@+id/btnAdvanced"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="8dp"
+                            android:text="Lanjutan ▾"
+                            android:textColor="@color/pg_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                        <LinearLayout
+                            android:id="@+id/boxAdvanced"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="0dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+                        <LinearLayout
+                            android:id="@+id/rowAdvExtended"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="0dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Metode pencocokan warna"
+                            android:textAppearance="@style/PG.Label" />
+                        <Spinner
+                            android:id="@+id/spMetric"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_field"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="36dp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="Move settle (ms) · Click hold (ms) · After release (ms)"
+                            android:textAppearance="@style/PG.Label" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderMoveSettle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="5"
+                            android:valueTo="200"
+                            android:stepSize="5" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderClickHold"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="5"
+                            android:valueTo="200"
+                            android:stepSize="5" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderAfterRelease"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="5"
+                            android:valueTo="200"
+                            android:stepSize="5" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="Drag hold (ms) dan settle (ms)"
+                            android:textAppearance="@style/PG.Label" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderDragHold"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="0"
+                            android:valueTo="1500"
+                            android:stepSize="50" />
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderDragSettle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:valueFrom="0"
+                            android:valueTo="5000"
+                            android:stepSize="100" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swEaseOut"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Ease-out saat seret palet" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swExtendedTest"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Mode tes: pilih warna saja (tanpa gambar canvas)" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swDrawDrag"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="Gambar dengan seret (garis/bidang panjang sekali sentuh)" />
+                        </LinearLayout>
                         <TextView
                             android:id="@+id/lblSpeed"
                             android:layout_width="wrap_content"
@@ -583,22 +609,20 @@
                             android:layout_marginTop="14dp"
                             android:text="Jeda antar ketukan"
                             android:textAppearance="@style/PG.Label" />
-
                         <com.google.android.material.slider.Slider
                             android:id="@+id/sliderSpeed"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:valueFrom="0.02"
-                            android:valueTo="0.30"
+                            android:valueTo="0.3"
                             android:stepSize="0.01" />
-
                         <TextView
                             android:id="@+id/lblDelay"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
                             android:text="Hitung mundur sebelum mulai"
                             android:textAppearance="@style/PG.Label" />
-
                         <com.google.android.material.slider.Slider
                             android:id="@+id/sliderDelay"
                             android:layout_width="match_parent"
@@ -606,8 +630,17 @@
                             android:valueFrom="0"
                             android:valueTo="5"
                             android:stepSize="0.5" />
+                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/tvSettingsNotice"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:textColor="@color/pg_text_dim"
+                            android:textSize="12sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
+
 
                 <!-- ========== CARA PAKAI ========== -->
                 <com.google.android.material.card.MaterialCardView
@@ -631,7 +664,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingMultiplier="1.15"
-                            android:text="1. Di game, buka layar gambar (palet paling atas, zoom 100%) lalu screenshot.\n2. Upload screenshot itu, cek hasilnya, tekan Simpan.\n3. Pilih gambar, tekan Mulai, buka game, tekan play di bar.\n\nTekan lama play untuk menutup bar."
+                            android:text="1. Di game, buka layar gambar (palet paling atas, zoom 100%) lalu screenshot.\n2. Upload screenshot itu, cek hasilnya, tekan Simpan.\n3. Pilih gambar, tekan Mulai, buka game, tekan play di bar.\n\nBar melayang: play/pause, stop, tombol − dan + untuk kecepatan, dan timer sisa waktu. Tombol panah melipatnya jadi mode mini. Tekan lama play untuk menutup bar."
                             android:textColor="@color/pg_text_dim"
                             android:textSize="13sp" />
                     </LinearLayout>

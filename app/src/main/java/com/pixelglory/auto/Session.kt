@@ -49,11 +49,18 @@ object Session {
 
     private const val PREFS = "pixelglory"
 
+    /** Tingkat kecepatan klik (detik jeda antar ketukan), dari paling pelan ke paling cepat. */
+    val SPEED_LEVELS = doubleArrayOf(0.20, 0.12, 0.08, 0.05, 0.03)
+    const val DEFAULT_SPEED_LEVEL = 2
+
+    fun nearestSpeedLevel(seconds: Double): Int =
+        SPEED_LEVELS.indices.minByOrNull { kotlin.math.abs(SPEED_LEVELS[it] - seconds) } ?: DEFAULT_SPEED_LEVEL
+
     fun load(ctx: Context) {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         size = p.getInt("gridSize", 64)
         level = p.getInt("level", 4)
-        paletteMode = PaletteMode.EXTENDED256 // mode Classic 60 dikunci sementara
+        paletteMode = PaletteMode.EXTENDED256 // mode Klasik belum punya kalibrasi palet: dikunci sementara
         matchingMetric = runCatching { MatchingMetric.valueOf(p.getString("matchingMetric", "LAB") ?: "LAB") }.getOrDefault(MatchingMetric.LAB)
         colorBoost = p.getFloat("colorBoost", 0f).coerceIn(0f, 100f)
         sampling = Sampling.values()[p.getInt("sampling", 0).coerceIn(0, 2)]

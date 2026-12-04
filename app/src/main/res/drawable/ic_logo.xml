@@ -2,14 +2,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="52dp" android:height="52dp"
     android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#2B2D5A" android:pathData="M12,0h24a12,12 0 0 1 12,12v24a12,12 0 0 1 -12,12h-24a12,12 0 0 1 -12,-12v-24a12,12 0 0 1 12,-12z" />
-    <path android:fillColor="#6C5CE7" android:pathData="M8,8h10v10h-10z" />
-    <path android:fillColor="#2D7FF9" android:pathData="M19,8h10v10h-10z" />
-    <path android:fillColor="#F97316" android:pathData="M30,8h10v10h-10z" />
-    <path android:fillColor="#F5B83D" android:pathData="M8,19h10v10h-10z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M19,19h10v10h-10z" />
-    <path android:fillColor="#2E9E5B" android:pathData="M30,19h10v10h-10z" />
-    <path android:fillColor="#E11D48" android:pathData="M8,30h10v10h-10z" />
-    <path android:fillColor="#6C5CE7" android:pathData="M19,30h10v10h-10z" />
-    <path android:fillColor="#2D7FF9" android:pathData="M30,30h10v10h-10z" />
+    <path android:fillColor="#1A0F33" android:pathData="M12,0h24a12,12 0 0 1 12,12v24a12,12 0 0 1 -12,12h-24a12,12 0 0 1 -12,-12v-24a12,12 0 0 1 12,-12z" />
+    <path android:fillColor="#F7E3A1" android:pathData="M10.8,13.2h2.4v2.4h-2.4zM10.8,15.6h2.4v2.4h-2.4zM8.4,18h4.8v2.4h-4.8zM8.4,20.4h4.8v2.4h-4.8zM8.4,22.8h2.4v2.4h-2.4zM8.4,25.2h2.4v2.4h-2.4zM8.4,27.6h2.4v2.4h-2.4z" />
+    <path android:fillColor="#E6C268" android:pathData="M22.8,13.2h2.4v2.4h-2.4zM34.8,13.2h2.4v2.4h-2.4zM22.8,15.6h2.4v2.4h-2.4zM34.8,15.6h2.4v2.4h-2.4zM13.2,18h2.4v2.4h-2.4zM20.4,18h7.2v2.4h-7.2zM32.4,18h7.2v2.4h-7.2zM13.2,20.4h4.8v2.4h-4.8zM20.4,20.4h7.2v2.4h-7.2zM30,20.4h9.6v2.4h-9.6zM10.8,22.8h28.8v2.4h-28.8zM10.8,25.2h28.8v2.4h-28.8zM10.8,27.6h28.8v2.4h-28.8z" />
+    <path android:fillColor="#B8903A" android:pathData="M8.4,30h31.2v2.4h-31.2zM8.4,32.4h4.8v2.4h-4.8zM15.6,32.4h7.2v2.4h-7.2zM25.2,32.4h7.2v2.4h-7.2zM34.8,32.4h4.8v2.4h-4.8z" />
+    <path android:fillColor="#A78BFA" android:pathData="M13.2,32.4h2.4v2.4h-2.4zM22.8,32.4h2.4v2.4h-2.4zM32.4,32.4h2.4v2.4h-2.4z" />
 </vector>

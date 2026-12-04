@@ -4,19 +4,19 @@
     <string name="service_description">Dipakai PixelGlory untuk mengetuk layar (menggambar pixel-art otomatis) dan menampilkan tombol melayang. Tidak membaca isi layar.</string>
 
     <string-array name="palette_modes">
-        <item>Durango Classic 60</item>
-        <item>Extended256</item>
+        <item>Klasik · 60 warna</item>
+        <item>Pro · 256 warna</item>
     </string-array>
     <string-array name="matching_metrics">
         <item>Lab (perceptual)</item>
         <item>Classic RGB</item>
     </string-array>
     <string-array name="levels">
-        <item>Level 1 (20 warna)</item>
-        <item>Level 2 (30 warna)</item>
-        <item>Level 3 (40 warna)</item>
-        <item>Level 4 (50 warna)</item>
-        <item>Level 5 (60 warna)</item>
+        <item>Level 1 · 20 warna</item>
+        <item>Level 2 · 30 warna</item>
+        <item>Level 3 · 40 warna</item>
+        <item>Level 4 · 50 warna</item>
+        <item>Level 5 · 60 warna</item>
     </string-array>
     <string-array name="samplings">
         <item>Tajam (titik)</item>
@@ -26,5 +26,12 @@
     <string-array name="crops">
         <item>Potong persegi di tengah</item>
         <item>Regangkan ke persegi</item>
+    </string-array>
+    <string-array name="speed_levels">
+        <item>Sangat pelan</item>
+        <item>Pelan</item>
+        <item>Normal</item>
+        <item>Cepat</item>
+        <item>Sangat cepat</item>
     </string-array>
 </resources>

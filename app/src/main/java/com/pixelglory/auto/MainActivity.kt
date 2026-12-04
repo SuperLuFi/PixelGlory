@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Build
 import android.view.Display
 import android.view.WindowManager
 import android.widget.ImageView
@@ -74,6 +75,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var lblSpeed: TextView
     private lateinit var lblDelay: TextView
     private lateinit var tvStatus: TextView
+    private lateinit var spSpeed: Spinner
+    private lateinit var tvModeNote: TextView
+    private lateinit var btnAdvanced: TextView
+    private lateinit var boxAdvanced: View
+    private lateinit var rowAdvExtended: View
+    private lateinit var tvSettingsNotice: TextView
+    private var advancedOpen = false
+    private var lastSignature = ""
+    private var busyNoticeShown = false
+
+    /** Klasik (60 warna) belum punya kalibrasi palet sendiri, jadi pilihannya dikunci. */
+    private val classicAvailable = false
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -130,14 +143,27 @@ class MainActivity : AppCompatActivity() {
         lblSpeed = findViewById(R.id.lblSpeed)
         lblDelay = findViewById(R.id.lblDelay)
         tvStatus = findViewById(R.id.tvStatus)
+        spSpeed = findViewById(R.id.spSpeed)
+        tvModeNote = findViewById(R.id.tvModeNote)
+        btnAdvanced = findViewById(R.id.btnAdvanced)
+        boxAdvanced = findViewById(R.id.boxAdvanced)
+        rowAdvExtended = findViewById(R.id.rowAdvExtended)
+        tvSettingsNotice = findViewById(R.id.tvSettingsNotice)
 
         setupSpinner(spLevel, R.array.levels)
         setupSpinner(spPaletteMode, R.array.palette_modes)
         setupSpinner(spMetric, R.array.matching_metrics)
         setupSpinner(spSampling, R.array.samplings)
         setupSpinner(spCrop, R.array.crops)
+        setupSpinner(spSpeed, R.array.speed_levels)
         bindFromSession()
         wireListeners()
+        lastSignature = settingsSignature()
+        btnAdvanced.setOnClickListener {
+            advancedOpen = !advancedOpen
+            btnAdvanced.text = if (advancedOpen) "Lanjutan ▴" else "Lanjutan ▾"
+            updateLabels()
+        }
 
         findViewById<MaterialButton>(R.id.btnPick).setOnClickListener {
             pickImage.launch(arrayOf("image/*"))
@@ -145,7 +171,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnDetectScreen).setOnClickListener {
             pickScreenshot.launch(arrayOf("image/*"))
         }
-        spPaletteMode.isEnabled = false // mode Classic 60 dikunci sementara
+        spPaletteMode.isEnabled = classicAvailable
+        tvModeNote.text = when {
+            Build.VERSION.SDK_INT < 30 ->
+                "Pro memerlukan Android 11 atau lebih baru. HP ini Android ${Build.VERSION.RELEASE}, " +
+                    "dan Klasik belum tersedia di versi ini."
+            !classicAvailable -> "Klasik belum tersedia di versi ini. Saat ini hanya mode Pro."
+            else -> "Pro: hasil lebih halus, lebih lama digambar. Klasik: cepat, cocok untuk gambar sederhana."
+        }
         updateDetectStatus()
         findViewById<MaterialButton>(R.id.btnStart).setOnClickListener { startDrawing() }
         findViewById<MaterialButton>(R.id.btnStop).setOnClickListener { stopDrawing() }
@@ -212,7 +245,7 @@ class MainActivity : AppCompatActivity() {
                 android.widget.FrameLayout.LayoutParams(-1, -1))
         }
         val summary = TextView(this).apply {
-            text = "Grid ${canvas.gridSize}×${canvas.gridSize} · Extended256 · ${palette.rows} baris per geser · warna cocok ${palette.matched}/20"
+            text = "Grid ${canvas.gridSize}×${canvas.gridSize} · Pro · ${palette.rows} baris per geser · warna cocok ${palette.matched}/20"
             setPadding(24, 16, 24, 16)
         }
         val content = android.widget.LinearLayout(this).apply {
@@ -365,6 +398,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
         spLevel.setSelection(Session.level.coerceIn(1, 5) - 1)
+        spSpeed.setSelection(Session.nearestSpeedLevel(Session.speedSeconds))
         spPaletteMode.setSelection(Session.paletteMode.ordinal)
         spMetric.setSelection(Session.matchingMetric.ordinal)
         sliderColorBoost.value = Session.colorBoost.coerceIn(0f, 100f)
@@ -391,6 +425,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.lblLevel).visibility = levelVisibility
         spLevel.visibility = levelVisibility
         rowExtended.visibility = if (Session.paletteMode == PaletteMode.EXTENDED256) View.VISIBLE else View.GONE
+        boxAdvanced.visibility = if (advancedOpen) View.VISIBLE else View.GONE
+        rowAdvExtended.visibility = if (Session.paletteMode == PaletteMode.EXTENDED256) View.VISIBLE else View.GONE
         rowDither.visibility = if (Session.sampling == Sampling.DITHER) View.VISIBLE else View.GONE
         rowCrop.visibility = if (Session.autoResize) View.VISIBLE else View.GONE
         lblSpeed.text = "Jeda antar ketukan: ${"%.2f".format(Session.speedSeconds)} dtk"
@@ -479,7 +515,23 @@ class MainActivity : AppCompatActivity() {
         sliderSpeed.addOnChangeListener { _, value, _ ->
             if (binding) return@addOnChangeListener
             Session.speedSeconds = value.toDouble()
+            binding = true
+            spSpeed.setSelection(Session.nearestSpeedLevel(Session.speedSeconds))
+            binding = false
             changed()
+        }
+        spSpeed.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                if (binding) return
+                // Pilihan awal/sinkron dari slider halus tidak boleh menimpa nilai tepatnya.
+                if (pos == Session.nearestSpeedLevel(Session.speedSeconds)) return
+                Session.speedSeconds = Session.SPEED_LEVELS[pos]
+                binding = true
+                sliderSpeed.value = Session.speedSeconds.toFloat().coerceIn(0.02f, 0.30f)
+                binding = false
+                changed()
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         sliderDelay.addOnChangeListener { _, value, _ ->
             if (binding) return@addOnChangeListener
@@ -492,6 +544,35 @@ class MainActivity : AppCompatActivity() {
         updateLabels()
         Session.save(this)
         requantize()
+        notifySettingsChanged()
+    }
+
+    private fun settingsSignature(): String = listOf(
+        Session.size, Session.level, Session.paletteMode, Session.matchingMetric, Session.colorBoost,
+        Session.sampling, Session.ditherAmount, Session.autoResize, Session.cropMode, Session.speedSeconds,
+        Session.startDelaySeconds, Session.extendedMoveSettleMs, Session.extendedClickHoldMs,
+        Session.extendedAfterReleaseMs, Session.extendedDragHoldMs, Session.extendedDragSettleMs,
+        Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedEaseOut,
+        Session.extendedTestMode, Session.extendedDrawDrag
+    ).joinToString("|")
+
+    /** Beri tahu pengguna: tersimpan, atau (saat run berjalan) baru berlaku di run berikutnya. */
+    private fun notifySettingsChanged() {
+        val signature = settingsSignature()
+        if (signature == lastSignature) return
+        lastSignature = signature
+        val busy = DrawService.instance?.isBusy() == true
+        if (busy) {
+            tvSettingsNotice.text = "Pengaturan berubah. Berlaku saat dilanjutkan dari jeda atau saat Mulai berikutnya."
+            if (!busyNoticeShown) {
+                busyNoticeShown = true
+                Toast.makeText(this, "Pengaturan berubah. Berlaku saat dilanjutkan atau Mulai berikutnya.",
+                    Toast.LENGTH_LONG).show()
+            }
+        } else {
+            busyNoticeShown = false
+            tvSettingsNotice.text = "✓ Tersimpan"
+        }
     }
 
     // ------------------------------------------------------------------ gambar
@@ -556,22 +637,7 @@ class MainActivity : AppCompatActivity() {
             val colorLimit = if (Session.paletteMode == PaletteMode.EXTENDED256) 256 else Palette.countForLevel(level)
             tileColors.text = "${q.usedCount} / $colorLimit"
             tilePixels.text = q.pixelCount.toString()
-            val estimate = if (Session.paletteMode == PaletteMode.EXTENDED256) {
-                runCatching {
-                    val p = Session.palette ?: return@runCatching 0.0
-                    val w = Session.paletteWork ?: return@runCatching 0.0
-                    val c = ExtendedCalibration.derive(p, w, Session.frameOriginX.toDouble(),
-                        Session.frameOriginY.toDouble(), Session.framePitchX.toDouble(), Session.framePitchY.toDouble(),
-                        Session.calibrationScreenWidth, Session.calibrationScreenHeight)
-                    ExtendedPlanner.estimateSeconds(
-                        q.indices, Session.speedSeconds, c,
-                        Session.extendedMoveSettleMs, Session.extendedClickHoldMs, Session.extendedAfterReleaseMs,
-                        Session.extendedDragHoldMs, Session.extendedDragSettleMs,
-                        Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedTestMode,
-                        Session.extendedDrawDrag
-                    )
-                }.getOrDefault(0.0)
-            } else Planner.estimateSeconds(q.indices, Session.speedSeconds)
+            val estimate = Estimate.totalSeconds()
             tileTime.text = "~" + formatDuration(estimate)
         }
     }
@@ -596,6 +662,14 @@ class MainActivity : AppCompatActivity() {
         }
         if (!isScreenReady()) {
             Toast.makeText(this, "Upload screenshot layar game dulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (Session.paletteMode == PaletteMode.EXTENDED256 && Build.VERSION.SDK_INT < 30) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Mode Pro belum bisa dipakai")
+                .setMessage("Mode Pro membaca layar game lewat screenshot aksesibilitas, yang baru ada di " +
+                    "Android 11. HP ini Android ${Build.VERSION.RELEASE}.")
+                .setPositiveButton("OK", null).show()
             return
         }
         val service = DrawService.instance
