@@ -249,21 +249,47 @@ object Quantizer {
         Array(ExtendedPalette.COUNT) { i -> rgbToLab(ExtendedPalette.R[i], ExtendedPalette.G[i], ExtendedPalette.B[i]) }
     }
 
+    private const val SHORTLIST = 6
+
     private fun closest(r: Int, g: Int, b: Int, level: Int, mode: PaletteMode, metric: MatchingMetric): Int {
         if (mode == PaletteMode.CLASSIC60) return Palette.closest(r, g, b, level)
-        var best = 0
-        var bestDist = Double.POSITIVE_INFINITY
-        val targetLab = if (metric == MatchingMetric.LAB) rgbToLab(r, g, b) else doubleArrayOf(r.toDouble(), g.toDouble(), b.toDouble())
-        for (i in 0 until ExtendedPalette.COUNT) {
-            val lab = if (metric == MatchingMetric.LAB) extendedLab[i]
-                      else doubleArrayOf(ExtendedPalette.R[i].toDouble(), ExtendedPalette.G[i].toDouble(), ExtendedPalette.B[i].toDouble())
-            val d = if (metric == MatchingMetric.LAB) deltaE2000(targetLab, lab) else {
-                val d0 = targetLab[0] - lab[0]
-                val d1 = targetLab[1] - lab[1]
-                val d2 = targetLab[2] - lab[2]
-                d0 * d0 + d1 * d1 + d2 * d2
+        if (metric != MatchingMetric.LAB) {
+            var best = 0
+            var bestDist = Int.MAX_VALUE
+            for (i in 0 until ExtendedPalette.COUNT) {
+                val d0 = r - ExtendedPalette.R[i]
+                val d1 = g - ExtendedPalette.G[i]
+                val d2 = b - ExtendedPalette.B[i]
+                val d = d0 * d0 + d1 * d1 + d2 * d2
+                if (d < bestDist) { bestDist = d; best = i }
             }
-            if (d < bestDist) { bestDist = d; best = i }
+            return best
+        }
+        // Tahap 1: saring cepat dengan jarak Lab Euclidean (murah) ke SHORTLIST kandidat terdekat.
+        // Tahap 2: CIEDE2000 (mahal) hanya pada kandidat tersebut. Hasil hampir identik, jauh lebih cepat.
+        val target = rgbToLab(r, g, b)
+        val candIdx = IntArray(SHORTLIST) { -1 }
+        val candDist = DoubleArray(SHORTLIST) { Double.POSITIVE_INFINITY }
+        for (i in 0 until ExtendedPalette.COUNT) {
+            val lab = extendedLab[i]
+            val d0 = target[0] - lab[0]
+            val d1 = target[1] - lab[1]
+            val d2 = target[2] - lab[2]
+            val d = d0 * d0 + d1 * d1 + d2 * d2
+            if (d >= candDist[SHORTLIST - 1]) continue
+            var p = SHORTLIST - 1
+            while (p > 0 && candDist[p - 1] > d) {
+                candDist[p] = candDist[p - 1]; candIdx[p] = candIdx[p - 1]; p--
+            }
+            candDist[p] = d; candIdx[p] = i
+        }
+        var best = candIdx[0]
+        var bestDist = Double.POSITIVE_INFINITY
+        for (k in 0 until SHORTLIST) {
+            val i = candIdx[k]
+            if (i < 0) break
+            val d = deltaE2000(target, extendedLab[i])
+            if (d < bestDist || (d == bestDist && i < best)) { bestDist = d; best = i }
         }
         return best
     }
