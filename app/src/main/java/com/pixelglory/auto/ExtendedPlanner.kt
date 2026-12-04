@@ -173,7 +173,12 @@ object ExtendedPlanner {
     fun dragDurationMs(travel: Int): Long = (travel * 40L).coerceIn(300L, 50000L)
 
     fun generateQueue(indices: IntArray, size: Int, canvas: RectF, c: ExtendedCalibration,
-        drag: Boolean = false): List<ExtendedAction> {
+                      drag: Boolean = false): List<ExtendedAction> =
+        generateStage(indices, size, canvas, size, 0, c, drag)
+
+    /** Antrean satu tahap: [rect] menampilkan [rows] baris mulai dari baris [rowBase]. */
+    fun generateStage(indices: IntArray, size: Int, rect: RectF, rows: Int, rowBase: Int,
+                      c: ExtendedCalibration, drag: Boolean = false): List<ExtendedAction> {
         val groups = groupPixelsByPage(indices, c)
         val out = mutableListOf<ExtendedAction>()
         for ((kind, page) in route(groups)) {
@@ -191,10 +196,10 @@ object ExtendedPlanner {
                     "Warna $color berada di luar area kerja palet. Periksa kalibrasi."
                 }
                 out += ExtendedAction("COLOR", page, pos.x.toFloat(), pos.y.toFloat(), color)
-                val sx = canvas.width() / size
-                val sy = canvas.height() / size
-                fun px(pixel: Int) = canvas.left + sx * (pixel % size) + sx * .5f
-                fun py(pixel: Int) = canvas.top + sy * (pixel / size) + sy * .5f
+                val sx = rect.width() / size
+                val sy = rect.height() / rows
+                fun px(pixel: Int) = rect.left + sx * (pixel % size) + sx * .5f
+                fun py(pixel: Int) = rect.top + sy * ((pixel / size) - rowBase) + sy * .5f
                 if (drag) {
                     for (shape in shapes(pixels, size, minDragCells(minOf(sx, sy).toDouble()))) {
                         val first = shape.points.first()
@@ -213,10 +218,48 @@ object ExtendedPlanner {
         return out
     }
 
+    /** Indeks yang hanya menyisakan baris [from, to). Sisanya -1. */
+    fun maskRows(indices: IntArray, size: Int, from: Int, to: Int): IntArray {
+        val out = IntArray(indices.size) { -1 }
+        for (i in indices.indices) if (i / size in from until to) out[i] = indices[i]
+        return out
+    }
+
+    /** Mode 128: aksi VIEW(tahap) lalu antrean tahapnya. Tahap tanpa piksel dilewati. */
+    fun generateZoomQueue(indices: IntArray, size: Int, z: ZoomCalibration, c: ExtendedCalibration,
+                          drag: Boolean = false): List<ExtendedAction> {
+        require(size == 128) { "Mode zoom hanya untuk kanvas 128." }
+        val half = size / 2
+        val out = mutableListOf<ExtendedAction>()
+        for (stage in 0..1) {
+            val part = maskRows(indices, size, stage * half, (stage + 1) * half)
+            if (part.none { it >= 0 }) continue
+            out += ExtendedAction("VIEW", stage)
+            out += generateStage(part, size, z.stageRect(stage), half, stage * half, c, drag)
+        }
+        return out
+    }
+
+    /** Dua tahap + ±8 dtk untuk dua kali menggeser bar kanan. */
+    fun estimateZoomSeconds(indices: IntArray, speed: Double, c: ExtendedCalibration,
+                             moveSettle: Long, clickHold: Long, afterRelease: Long,
+                             holdDrag: Long, settleDrag: Long, dragDuration: Long, scrollDelay: Long,
+                             testMode: Boolean, drag: Boolean, cellPx: Double): Double {
+        var total = 8.0
+        for (stage in 0..1) {
+            val part = maskRows(indices, 128, stage * 64, (stage + 1) * 64)
+            if (part.none { it >= 0 }) continue
+            total += estimateSeconds(part, speed, c, moveSettle, clickHold, afterRelease,
+                holdDrag, settleDrag, dragDuration, scrollDelay, testMode, drag, cellPx)
+        }
+        return total
+    }
+
     fun estimateSeconds(indices: IntArray, speed: Double, c: ExtendedCalibration,
         moveSettle: Long = 20, clickHold: Long = 45, afterRelease: Long = 45,
         holdDrag: Long = 350, settleDrag: Long = 1500, dragDuration: Long = 900,
-        scrollDelay: Long = 600, testMode: Boolean = false, drag: Boolean = false): Double {
+        scrollDelay: Long = 600, testMode: Boolean = false, drag: Boolean = false,
+        cellPx: Double = 0.0): Double {
         val painted = indices.count { it >= 0 }
         if (painted == 0) return 0.0
         val groups = groupPixelsByPage(indices, c)
@@ -236,7 +279,7 @@ object ExtendedPlanner {
         if (drag) {
             val size = kotlin.math.sqrt(indices.size.toDouble()).toInt()
             paint = indices.indices.filter { indices[it] >= 0 }.groupBy { indices[it] }.values.sumOf { pixels ->
-                shapes(pixels, size, minDragCells(715.0 / size)).sumOf { shape ->
+                shapes(pixels, size, minDragCells(if (cellPx > 0.0) cellPx else 715.0 / size)).sumOf { shape ->
                     if (shape.travel == 0) 2 * clickCycle + speed
                     // seretan + satu ketukan penutup di ujung lintasan
                     else 2 * clickCycle + dragDurationMs(shape.travel) / 1000.0 - clickHold / 1000.0 + speed

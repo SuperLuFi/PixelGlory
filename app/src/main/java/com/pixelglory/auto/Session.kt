@@ -35,6 +35,7 @@ object Session {
 
     // Area layar (piksel fisik). null = belum diatur.
     @Volatile var canvas: RectF? = null
+    @Volatile var zoom: ZoomCalibration? = null
     @Volatile var palette: RectF? = null
     @Volatile var paletteWork: RectF? = null
     @Volatile var frameOriginX: Float = 0f
@@ -79,6 +80,7 @@ object Session {
         extendedEaseOut = p.getBoolean("extEaseOut", true)
         lastImageUri = p.getString("lastImageUri", "") ?: ""
         canvas = readRect(p, "canvas")
+        zoom = readZoom(p)
         palette = readRect(p, "palette")
         paletteWork = readRect(p, "paletteWork")
         frameOriginX = p.getFloat("frameOriginX", 0f)
@@ -115,6 +117,7 @@ object Session {
             putBoolean("extEaseOut", extendedEaseOut)
             putString("lastImageUri", lastImageUri)
             writeRect(this, "canvas", canvas)
+            writeZoom(this, zoom)
             writeRect(this, "palette", palette)
             writeRect(this, "paletteWork", paletteWork)
             putFloat("frameOriginX", frameOriginX)
@@ -127,6 +130,30 @@ object Session {
             putBoolean("extendedTestMode", extendedTestMode)
             putBoolean("extDrawDrag", extendedDrawDrag)
         }.apply()
+    }
+
+    private fun readZoom(p: android.content.SharedPreferences): ZoomCalibration? {
+        if (!p.contains("zoom.left")) return null
+        fun f(k: String) = p.getFloat("zoom.$k", 0f)
+        val z = ZoomCalibration(
+            f("left"), f("right"), f("topEdge"), f("bottomEdge"), f("thumbX"),
+            f("trackTop"), f("trackBottom"), f("thumbTopCenterY"), f("thumbBottomCenterY"),
+            f("thumbHalf"), f("unit")
+        )
+        return if (z.width > 0f && z.unit > 0f) z else null
+    }
+
+    private fun writeZoom(e: android.content.SharedPreferences.Editor, z: ZoomCalibration?) {
+        val keys = listOf("left", "right", "topEdge", "bottomEdge", "thumbX", "trackTop", "trackBottom",
+            "thumbTopCenterY", "thumbBottomCenterY", "thumbHalf", "unit")
+        if (z == null) { keys.forEach { e.remove("zoom.$it") }; return }
+        e.putFloat("zoom.left", z.left).putFloat("zoom.right", z.right)
+            .putFloat("zoom.topEdge", z.topEdge).putFloat("zoom.bottomEdge", z.bottomEdge)
+            .putFloat("zoom.thumbX", z.thumbX).putFloat("zoom.trackTop", z.trackTop)
+            .putFloat("zoom.trackBottom", z.trackBottom)
+            .putFloat("zoom.thumbTopCenterY", z.thumbTopCenterY)
+            .putFloat("zoom.thumbBottomCenterY", z.thumbBottomCenterY)
+            .putFloat("zoom.thumbHalf", z.thumbHalf).putFloat("zoom.unit", z.unit)
     }
 
     private fun readRect(p: android.content.SharedPreferences, key: String): RectF? {

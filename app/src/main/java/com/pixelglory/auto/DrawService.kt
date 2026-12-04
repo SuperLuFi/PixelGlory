@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Service aksesibilitas: menampilkan bar melayang berisi 2 tombol (play/pause, stop)
@@ -103,6 +104,9 @@ class DrawService : AccessibilityService() {
 
     // Gambar/pengaturan yang dipakai run saat ini (untuk mendeteksi run basi).
     private var runIndices: IntArray? = null
+    private var runZoom: ZoomCalibration? = null
+    private var currentStage = 0
+    private var stageDy = 0f
     private var runSize = 0
     private var runLevel = 0
 
@@ -305,8 +309,7 @@ class DrawService : AccessibilityService() {
                                 (loc[0] + (proposedX - params.x) + bar!!.width).toFloat(),
                                 (loc[1] + (proposedY - params.y) + bar!!.height).toFloat()
                             )
-                            val blocked = (Session.canvas?.let { RectF.intersects(candidate,it) } == true) ||
-                                (Session.paletteWork?.let { RectF.intersects(candidate,it) } == true)
+                            val blocked = drawingRects().any { RectF.intersects(candidate, it) }
                             if (blocked) return@setOnTouchListener true
                         }
                         params.x = proposedX
@@ -356,6 +359,7 @@ class DrawService : AccessibilityService() {
                 "PIXEL" -> if (cfg.testMode) 0.0 else 2 * click + cfg.speed * 1000.0
                 "DRAG" -> if (cfg.testMode) 0.0 else
                     cfg.moveSettle + ExtendedPlanner.dragDurationMs(a.length) + cfg.afterRelease + click + cfg.speed * 1000.0
+                "VIEW" -> 4500.0
                 else -> 0.0
             }
         } else {
@@ -435,13 +439,19 @@ class DrawService : AccessibilityService() {
     }
 
     // ------------------------------------------------------------------ kontrol menggambar
+    private fun drawingRects(): List<RectF> {
+        val out = mutableListOf<RectF>()
+        if (Session.size == 128) Session.zoom?.let { out += it.stageRect(0); out += it.trackRect() }
+        else Session.canvas?.let { out += it }
+        Session.paletteWork?.let { out += it }
+        return out
+    }
+
     private fun barOverlapsDrawingArea(): Boolean {
-        val b=bar ?: return false
-        val loc=IntArray(2); b.getLocationOnScreen(loc)
-        val r=RectF(loc[0].toFloat(),loc[1].toFloat(),loc[0]+b.width.toFloat(),loc[1]+b.height.toFloat())
-        val canvas=Session.canvas
-        val work=Session.paletteWork
-        return (canvas!=null && RectF.intersects(r,canvas)) || (work!=null && RectF.intersects(r,work))
+        val b = bar ?: return false
+        val loc = IntArray(2); b.getLocationOnScreen(loc)
+        val r = RectF(loc[0].toFloat(), loc[1].toFloat(), loc[0] + b.width.toFloat(), loc[1] + b.height.toFloat())
+        return drawingRects().any { RectF.intersects(r, it) }
     }
 
     private fun onPlayTapped() {
@@ -495,6 +505,9 @@ class DrawService : AccessibilityService() {
         timerLive = false
         curIndex = 0
         progressFraction = 0f
+        runZoom = null
+        currentStage = 0
+        stageDy = 0f
         idleEstimate = Estimate.totalSeconds()
         playBtn?.progress = 0f
         refreshPlayButton()
@@ -509,7 +522,9 @@ class DrawService : AccessibilityService() {
 
     private fun startDrawing() {
         val indices = Session.indices
-        val canvas = Session.canvas
+        val zoomMode = Session.size == 128
+        val zoom = Session.zoom
+        val canvas = if (zoomMode) zoom?.stageRect(0) else Session.canvas
         val palette = Session.palette
         if (indices == null) {
             toast("Buka aplikasi dan pilih gambar dulu")
@@ -528,6 +543,9 @@ class DrawService : AccessibilityService() {
             return
         }
         runPaletteMode = Session.paletteMode
+        runZoom = if (zoomMode && runPaletteMode == PaletteMode.EXTENDED256) zoom else null
+        currentStage = 0
+        stageDy = 0f
         cfg = snapshotCfg()
         timerLive = false
         if (runPaletteMode == PaletteMode.EXTENDED256) {
@@ -545,8 +563,10 @@ class DrawService : AccessibilityService() {
                     dm.x, dm.y)
             } catch (e: Exception) { toast("Kalibrasi Pro: ${e.message ?: e.javaClass.simpleName}"); return }
             extendedCalibration = calibration
-            extendedQueue = try { ExtendedPlanner.generateQueue(indices, Session.size, canvas, calibration, Session.extendedDrawDrag) }
-                catch (e: Exception) { toast("Rencana Pro: ${e.message ?: e.javaClass.simpleName}"); return }
+            extendedQueue = try {
+                if (zoomMode) ExtendedPlanner.generateZoomQueue(indices, Session.size, zoom!!, calibration, Session.extendedDrawDrag)
+                else ExtendedPlanner.generateQueue(indices, Session.size, canvas, calibration, Session.extendedDrawDrag)
+            } catch (e: Exception) { toast("Rencana Pro: ${e.message ?: e.javaClass.simpleName}"); return }
             queue = emptyList()
             dragCoords = null
         } else {
@@ -650,7 +670,8 @@ class DrawService : AccessibilityService() {
                 state = RunState.RUNNING
                 refreshPlayButton()
                 onResumedFromPause()
-                // Palet mungkin digeser saat jeda: cari dan pilih ulang warna terakhir.
+                // Kanvas mungkin tergulir saat jeda: pulihkan tahap terakhir dulu, baru pilih ulang warna.
+                if (runZoom != null) ensureZoomView(currentStage)
                 if (lastColor >= 0) selectColor(calibration, dragger, lastColor)
             }
             val moveSettle = cfg.moveSettle
@@ -658,6 +679,7 @@ class DrawService : AccessibilityService() {
             val afterRelease = cfg.afterRelease
             val item = q[i]
             when (item.kind) {
+                "VIEW" -> ensureZoomView(item.page)
                 "COLOR" -> {
                     selectColor(calibration, dragger, item.colorIndex)
                     lastColor = item.colorIndex
@@ -766,24 +788,92 @@ class DrawService : AccessibilityService() {
         delay(afterRelease)
     }
 
+    private fun activeCanvasRect(): RectF? = runZoom?.stageRect(currentStage) ?: Session.canvas
+    private fun canvasDy(): Float = if (runZoom != null && currentStage == 1) stageDy else 0f
+
     private suspend fun dragCanvasSafe(a: ExtendedAction, moveSettle: Long, afterRelease: Long) {
-        val canvas = Session.canvas ?: error("Area canvas belum tersedia.")
+        val canvas = activeCanvasRect() ?: error("Area canvas belum tersedia.")
         require(canvas.contains(a.x, a.y) && a.path.all { canvas.contains(it.first, it.second) }) {
             "Seretan keluar dari area canvas."
         }
+        val dy = canvasDy()
         delay(moveSettle)
         val path = Path().apply {
-            moveTo(clampX(a.x), clampY(a.y))
-            for ((x, y) in a.path) lineTo(clampX(x), clampY(y))
+            moveTo(clampX(a.x), clampY(a.y + dy))
+            for ((x, y) in a.path) lineTo(clampX(x), clampY(y + dy))
         }
         dispatchSingleStroke(path, ExtendedPlanner.dragDurationMs(a.length))
         delay(afterRelease)
     }
 
     private suspend fun clickCanvasSafe(x: Float, y: Float, moveSettle: Long, clickHold: Long, afterRelease: Long) {
-        val canvas = Session.canvas ?: error("Area canvas belum tersedia.")
-        require(canvas.contains(x,y)) { "Ketukan canvas berada di luar area canvas." }
-        delay(moveSettle); dispatchTapOrThrow(x,y,clickHold); delay(afterRelease)
+        val canvas = activeCanvasRect() ?: error("Area canvas belum tersedia.")
+        require(canvas.contains(x, y)) { "Ketukan canvas berada di luar area canvas." }
+        delay(moveSettle); dispatchTapOrThrow(x, y + canvasDy(), clickHold); delay(afterRelease)
+    }
+
+    private class ZoomShot(val stage: Int, val run: IntArray?, val bottomEdge: Double?)
+
+    private fun analyzeZoomShot(shot: Bitmap, z: ZoomCalibration, k: Float): ZoomShot {
+        val w = shot.width; val h = shot.height
+        val pix = IntArray(w * h)
+        shot.getPixels(pix, 0, w, 0, 0, w, h)
+        val run = ZoomDetector.thumbRun(pix, w, h, z.thumbX.roundToInt())
+        val stage = ZoomDetector.stageOf(run, z, k)
+        val edge = if (stage == 1) ZoomDetector.measureBottomEdge(pix, w, h, z, k) else null
+        return ZoomShot(stage, run, edge)
+    }
+
+    private fun zoomDy(measured: Double?, z: ZoomCalibration): Float {
+        if (measured == null) return 0f
+        val dy = (measured - z.bottomEdge).toFloat()
+        if (abs(dy) <= 0.9f * z.unit) return dy
+        Log.w("Zoom", "Tepi bawah terukur meleset ${dy}px (> 0,9 sel); koreksi diabaikan.")
+        return 0f
+    }
+
+    /** Pastikan kanvas ada di [stage] (0 = atas, 1 = bawah); geser thumb bar kanan jika perlu. */
+    private suspend fun ensureZoomView(stage: Int) {
+        val z = runZoom ?: error("Kalibrasi zoom 128 belum tersedia.")
+        val c = extendedCalibration ?: error("Kalibrasi Pro belum tersedia.")
+        val k = c.screenWidth / 2576f
+        var last = "layar tidak terbaca"
+        for (attempt in 1..4) {
+            val shot = captureScreen()
+            var r: ZoomShot? = null
+            if (shot != null) {
+                try {
+                    check(shot.width == c.screenWidth && shot.height == c.screenHeight) {
+                        "Ukuran layar ${shot.width}x${shot.height} beda dengan screenshot kalibrasi."
+                    }
+                    r = withContext(Dispatchers.Default) { analyzeZoomShot(shot, z, k) }
+                } finally { shot.recycle() }
+            }
+            if (r != null) {
+                if (r.stage == stage) {
+                    currentStage = stage
+                    stageDy = if (stage == 1) zoomDy(r.bottomEdge, z) else 0f
+                    Log.d("Zoom", "tahap $stage terverifikasi (percobaan $attempt), dy=$stageDy")
+                    return
+                }
+                last = if (r.run == null) "thumb bar kanan tidak ditemukan" else "thumb belum di ujung trek (terbaca tahap ${r.stage})"
+                val run = r.run
+                if (run != null) {
+                    val fromY = (run[0] + run[1]) / 2f
+                    val toY = if (stage == 1) z.trackBottom + 60f * k else z.trackTop - 60f * k
+                    val path = Path().apply {
+                        moveTo(clampX(z.thumbX), clampY(fromY))
+                        lineTo(clampX(z.thumbX), clampY(toY))
+                    }
+                    dispatchSingleStroke(path, 700L)
+                    delay(900)
+                    continue
+                }
+            }
+            delay(700)
+        }
+        error("Tampilan zoom gagal pindah ke tahap ${stage + 1} setelah 4 percobaan ($last). " +
+            "Periksa zoom 200% dan bahwa bar melayang tidak menutup bar kanan.")
     }
 
     private suspend fun controlledDrag(

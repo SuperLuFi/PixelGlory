@@ -13,13 +13,25 @@ object Estimate {
                 Session.framePitchX.toDouble(), Session.framePitchY.toDouble(),
                 Session.calibrationScreenWidth, Session.calibrationScreenHeight
             )
-            ExtendedPlanner.estimateSeconds(
-                indices, speedSeconds, c,
-                Session.extendedMoveSettleMs, Session.extendedClickHoldMs, Session.extendedAfterReleaseMs,
-                Session.extendedDragHoldMs, Session.extendedDragSettleMs,
-                Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedTestMode,
-                Session.extendedDrawDrag
-            )
+            val z = Session.zoom
+            if (Session.size == 128 && z != null) {
+                ExtendedPlanner.estimateZoomSeconds(
+                    indices, speedSeconds, c,
+                    Session.extendedMoveSettleMs, Session.extendedClickHoldMs, Session.extendedAfterReleaseMs,
+                    Session.extendedDragHoldMs, Session.extendedDragSettleMs,
+                    Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedTestMode,
+                    Session.extendedDrawDrag, z.unit.toDouble()
+                )
+            } else {
+                val cell = Session.canvas?.let { it.width().toDouble() / Session.size } ?: 0.0
+                ExtendedPlanner.estimateSeconds(
+                    indices, speedSeconds, c,
+                    Session.extendedMoveSettleMs, Session.extendedClickHoldMs, Session.extendedAfterReleaseMs,
+                    Session.extendedDragHoldMs, Session.extendedDragSettleMs,
+                    Session.extendedDragDurationMs, Session.extendedScrollDelayMs, Session.extendedTestMode,
+                    Session.extendedDrawDrag, cell
+                )
+            }
         }.getOrDefault(0.0)
     }
 

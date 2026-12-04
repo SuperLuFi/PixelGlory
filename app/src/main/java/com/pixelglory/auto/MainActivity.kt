@@ -5,14 +5,18 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
 import android.view.Display
+import android.view.Gravity
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.ImageView
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -25,6 +29,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
@@ -44,6 +50,9 @@ class MainActivity : AppCompatActivity() {
     private var source: Bitmap? = null
     private var job: Job? = null
     private var binding = false // true saat mengisi kontrol dari Session (hindari efek berantai)
+    private var floatPreview: ImageView? = null
+    private var previewHolding = false
+    private var lastPreview: Bitmap? = null
 
     private lateinit var imgOriginal: SquareImageView
     private lateinit var imgPixel: SquareImageView
@@ -212,15 +221,33 @@ class MainActivity : AppCompatActivity() {
                 (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(real)
                 val sw = max(real.x, real.y); val sh = minOf(real.x, real.y)
                 val palette = withContext(Dispatchers.Default) { PaletteDetector.detect(decoded, sw, sh) }
-                val canvas = withContext(Dispatchers.Default) { CanvasDetector.detect(decoded) }
-                progress.dismiss()
-                showScreenPreview(decoded, palette, canvas, sw, sh)
+                val bw = decoded.width; val bh = decoded.height
+                val pix = withContext(Dispatchers.Default) { ZoomDetector.pixelsOf(decoded) }
+                val zoomView = withContext(Dispatchers.Default) { ZoomDetector.isZoomView(pix, bw, bh) }
+                if (zoomView) {
+                    val zr = withContext(Dispatchers.Default) { ZoomDetector.detectZoom(pix, bw, bh) }
+                    progress.dismiss()
+                    showZoomPreview(decoded, palette, zr, sw, sh)
+                } else {
+                    val canvas = withContext(Dispatchers.Default) { CanvasDetector.detect(decoded) }
+                    progress.dismiss()
+                    if (canvas.gridSize == 128) {
+                        showDetectionError("Grid 128 butuh zoom 200%",
+                            "Screenshot ini zoom 100%, sel 128 terlalu kecil untuk diketuk akurat. " +
+                                "Di game, atur zoom ke 200% secara manual, gulir kanvas mentok ATAS, lalu upload ulang.")
+                        return@launch
+                    }
+                    showScreenPreview(decoded, palette, canvas, sw, sh)
+                }
             } catch (e: PaletteDetector.DetectionException) {
                 progress.dismiss()
                 showPaletteDetectionFailure(decodedForDebug, e)
             } catch (e: CanvasDetector.DetectionException) {
                 progress.dismiss()
                 showDetectionError("Deteksi canvas gagal", e.message + "\n\n" + e.debug)
+            } catch (e: ZoomDetector.DetectionException) {
+                progress.dismiss()
+                showDetectionError("Deteksi zoom 128 gagal", e.message + "\n\n" + e.debug)
             } catch (e: Exception) {
                 progress.dismiss()
                 showDetectionError("Deteksi gagal", e.message ?: e.javaClass.simpleName)
@@ -262,6 +289,7 @@ class MainActivity : AppCompatActivity() {
                 Session.framePitchX = palette.pitchX; Session.framePitchY = palette.pitchY
                 Session.calibrationScreenWidth = sw; Session.calibrationScreenHeight = sh
                 Session.canvas = RectF(canvas.bounds)
+                Session.zoom = null
                 Session.size = canvas.gridSize
                 Session.save(this)
                 bindFromSession()
@@ -271,8 +299,46 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Batal", null).show()
     }
 
-    private fun isScreenReady(): Boolean =
-        Session.canvas != null && Session.palette != null && Session.paletteWork != null && Session.framePitchX > 0f
+    private fun showZoomPreview(bitmap: Bitmap, palette: PaletteDetector.Result,
+                                zr: ZoomDetector.Result, sw: Int, sh: Int) {
+        val z = zr.zoom
+        val image = ImageView(this).apply { setImageBitmap(bitmap); scaleType = ImageView.ScaleType.FIT_CENTER }
+        val frame = FrameLayout(this).apply {
+            addView(image, FrameLayout.LayoutParams(-1, -1))
+            addView(PalettePreviewOverlay(context, palette, bitmap.width, bitmap.height), FrameLayout.LayoutParams(-1, -1))
+            addView(CanvasDetectionOverlay(context, z.stageRect(0), 128, bitmap.width, bitmap.height, 64),
+                FrameLayout.LayoutParams(-1, -1))
+        }
+        val summary = TextView(this).apply {
+            text = "Grid 128×128 · zoom 200% · 2 tahap (baris 1–64 lalu 65–128) · sel ${"%.1f".format(z.unit)} px · " +
+                "skor grid 128: ${"%.1f".format(zr.score128)} · warna cocok ${palette.matched}/20"
+            setPadding(24, 16, 24, 16)
+        }
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(frame, android.widget.LinearLayout.LayoutParams(-1, (260 * resources.displayMetrics.density).toInt()))
+            addView(summary)
+        }
+        MaterialAlertDialogBuilder(this).setTitle("Hasil deteksi zoom 128").setView(content)
+            .setPositiveButton("Simpan") { _, _ ->
+                DrawService.instance?.resetRun()
+                Session.palette = RectF(palette.palette)
+                Session.paletteWork = RectF(palette.work)
+                Session.frameOriginX = palette.originX; Session.frameOriginY = palette.originY
+                Session.framePitchX = palette.pitchX; Session.framePitchY = palette.pitchY
+                Session.calibrationScreenWidth = sw; Session.calibrationScreenHeight = sh
+                Session.zoom = z
+                Session.size = 128
+                Session.save(this)
+                bindFromSession(); updateDetectStatus(); requantize()
+                Toast.makeText(this, "Kalibrasi zoom 128 tersimpan", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Batal", null).show()
+    }
+
+    private fun isScreenReady(): Boolean {
+        val base = Session.palette != null && Session.paletteWork != null && Session.framePitchX > 0f
+        return base && (if (Session.size == 128) Session.zoom != null else Session.canvas != null)
+    }
 
     private fun updateDetectStatus() {
         findViewById<TextView>(R.id.tvDetect).text =
@@ -280,7 +346,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private class CanvasDetectionOverlay(context: android.content.Context, private val bounds: RectF, private val gridSize: Int,
-                                         private val imageW: Int, private val imageH: Int) : View(context) {
+                                         private val imageW: Int, private val imageH: Int,
+                                         private val rows: Int = gridSize) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -292,10 +359,8 @@ class MainActivity : AppCompatActivity() {
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f; paint.color = 0xFF00E676.toInt()
             canvas.drawRect(l, t, r, b, paint)
             paint.color = 0x99FFFFFF.toInt(); paint.strokeWidth = 1f
-            for(i in 1 until gridSize){
-                val x=l+(r-l)*i/gridSize; val y=t+(b-t)*i/gridSize
-                canvas.drawLine(x,t,x,b,paint); canvas.drawLine(l,y,r,y,paint)
-            }
+            for (i in 1 until gridSize) { val x = l + (r - l) * i / gridSize; canvas.drawLine(x, t, x, b, paint) }
+            for (j in 1 until rows) { val y = t + (b - t) * j / rows; canvas.drawLine(l, y, r, y, paint) }
             paint.style = Paint.Style.FILL; paint.color = 0xFFFFEB3B.toInt()
             listOf(l to t, r to t, l to b, r to b).forEach { (x, y) -> canvas.drawCircle(x, y, 7f, paint) }
         }
@@ -436,12 +501,14 @@ class MainActivity : AppCompatActivity() {
     private fun wireListeners() {
         toggleSize.addOnButtonCheckedListener { _, id, checked ->
             if (!checked || binding) return@addOnButtonCheckedListener
-            Session.size = when (id) {
+            val newSize = when (id) {
                 R.id.size16 -> 16
                 R.id.size64 -> 64
                 R.id.size128 -> 128
                 else -> 32
             }
+            if (newSize == 128 && Session.zoom == null) { confirm128(); return@addOnButtonCheckedListener }
+            Session.size = newSize
             changed()
         }
         val spinnerListener = object : AdapterView.OnItemSelectedListener {
@@ -538,6 +605,99 @@ class MainActivity : AppCompatActivity() {
             Session.startDelaySeconds = value.toDouble()
             changed()
         }
+        wirePreviewSlider(sliderColorBoost)
+        wirePreviewSlider(sliderDither)
+    }
+
+    private fun ensureFloatPreview(): ImageView {
+        floatPreview?.let { return it }
+        val d = resources.displayMetrics.density
+        val side = minOf((resources.displayMetrics.widthPixels * 0.42f).toInt(), (200 * d).toInt())
+        val iv = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(0xFF15101F.toInt())
+            elevation = 12 * d
+            isClickable = false; isFocusable = false; isFocusableInTouchMode = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, 14 * d)
+                }
+            }
+            clipToOutline = true
+            visibility = View.GONE
+        }
+        addContentView(iv, FrameLayout.LayoutParams(side, side).apply {
+            gravity = Gravity.END or Gravity.BOTTOM
+            marginEnd = (12 * d).toInt()
+        })
+        floatPreview = iv
+        return iv
+    }
+
+    private fun statusBarTop(): Int =
+        ViewCompat.getRootWindowInsets(window.decorView)
+            ?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0
+
+    /** Letakkan di sisi layar yang berlawanan dengan slider supaya tidak menutupinya. */
+    private fun showFloatPreview(anchor: View) {
+        val bmp = lastPreview ?: return
+        val iv = ensureFloatPreview()
+        val d = resources.displayMetrics.density
+        val loc = IntArray(2); anchor.getLocationOnScreen(loc)
+        val sliderInUpperHalf = loc[1] + anchor.height / 2 < resources.displayMetrics.heightPixels / 2
+        val lp = iv.layoutParams as FrameLayout.LayoutParams
+        if (sliderInUpperHalf) {
+            lp.gravity = Gravity.END or Gravity.BOTTOM
+            lp.topMargin = 0; lp.bottomMargin = (96 * d).toInt()
+        } else {
+            lp.gravity = Gravity.END or Gravity.TOP
+            lp.bottomMargin = 0; lp.topMargin = statusBarTop() + (12 * d).toInt()
+        }
+        iv.layoutParams = lp
+        iv.setImageBitmap(bmp)
+        iv.animate().cancel(); iv.alpha = 1f; iv.visibility = View.VISIBLE
+    }
+
+    private fun fadeOutFloatPreview() {
+        val iv = floatPreview ?: return
+        iv.animate().cancel()
+        iv.animate().alpha(0f).setDuration(1200L).withEndAction {
+            if (!previewHolding) iv.visibility = View.GONE
+        }.start()
+    }
+
+    private fun wirePreviewSlider(slider: Slider) {
+        slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(s: Slider) { previewHolding = true; showFloatPreview(s) }
+            override fun onStopTrackingTouch(s: Slider) { previewHolding = false; fadeOutFloatPreview() }
+        })
+        slider.addOnChangeListener { s, _, fromUser ->
+            if (binding || !fromUser) return@addOnChangeListener
+            showFloatPreview(s)
+            if (!previewHolding) fadeOutFloatPreview()
+        }
+    }
+
+    private fun confirm128() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Mode 128×128: zoom 200%")
+            .setMessage(
+                "128 digambar dalam dua tahap (baris 1–64, lalu 65–128) pada zoom 200% supaya ketukan akurat.\n\n" +
+                    "Sebelum upload screenshot, di game:\n" +
+                    "1. Pilih kanvas 128×128.\n" +
+                    "2. Atur zoom ke 200% secara MANUAL (slider zoom sangat sensitif, aplikasi tidak mengaturnya).\n" +
+                    "3. Gulir kanvas sampai mentok ATAS.\n\n" +
+                    "Lalu upload SATU screenshot. Aplikasi memeriksa zoom, posisi gulir, grid, dan area kerja."
+            )
+            .setPositiveButton("Upload screenshot") { _, _ ->
+                Session.size = 128
+                changed()
+                pickScreenshot.launch(arrayOf("image/*"))
+            }
+            .setNegativeButton("Batal") { _, _ -> bindFromSession() }
+            .setOnCancelListener { bindFromSession() }
+            .show()
     }
 
     private fun changed() {
@@ -634,6 +794,8 @@ class MainActivity : AppCompatActivity() {
             }
             Session.indices = q.indices
             imgPixel.setImageBitmap(q.preview)
+            lastPreview = q.preview
+            floatPreview?.let { if (it.visibility == View.VISIBLE) it.setImageBitmap(q.preview) }
             val colorLimit = if (Session.paletteMode == PaletteMode.EXTENDED256) 256 else Palette.countForLevel(level)
             tileColors.text = "${q.usedCount} / $colorLimit"
             tilePixels.text = q.pixelCount.toString()
