@@ -38,4 +38,6 @@
         <item>Cepat</item>
         <item>Sangat cepat</item>
     </string-array>
+    <string name="theme_title">Tema</string><string name="theme_system">Ikuti sistem</string><string name="theme_light">Terang</string><string name="theme_dark">Gelap</string>
+    <string name="theme_amoled">Hitam pekat (AMOLED)</string><string name="theme_amoled_help">Aktifkan latar hitam murni saat tema gelap</string>
 </resources>

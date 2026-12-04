@@ -33,6 +33,8 @@ object Session {
     @Volatile var extendedScrollDelayMs: Long = 600
     @Volatile var extendedEaseOut: Boolean = true
     var lastImageUri: String = ""
+    var themeMode: String = "system"
+    var amoled: Boolean = false
 
     // Area layar (piksel fisik). null = belum diatur.
     @Volatile var canvas: RectF? = null
@@ -60,6 +62,8 @@ object Session {
 
     fun load(ctx: Context) {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        themeMode = runCatching { p.getString("themeMode", "system") ?: "system" }.getOrDefault("system").let { if (it in setOf("system", "light", "dark")) it else "system" }
+        amoled = runCatching { p.getBoolean("amoled", false) }.getOrDefault(false)
         size = p.getInt("gridSize", 64)
         level = p.getInt("level", 4)
         paletteMode = PaletteMode.EXTENDED256 // mode Klasik belum punya kalibrasi palet: dikunci sementara
@@ -98,6 +102,8 @@ object Session {
 
     fun save(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
+            putString("themeMode", themeMode)
+            putBoolean("amoled", amoled)
             putInt("gridSize", size)
             putInt("level", level)
             putString("paletteMode", paletteMode.name)

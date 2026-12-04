@@ -30,6 +30,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.WindowCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -129,12 +130,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Session.load(applicationContext)
+        AppCompatDelegate.setDefaultNightMode(when (Session.themeMode) {
+            "light" -> AppCompatDelegate.MODE_NIGHT_NO
+            "dark" -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        })
+        val systemNight = applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val effectiveDarkAtLaunch = Session.themeMode == "dark" || (Session.themeMode == "system" && systemNight)
+        if (effectiveDarkAtLaunch && Session.amoled) setTheme(R.style.Theme_PixelGlory_Black)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !night
-        Session.load(this)
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        findViewById<android.widget.ScrollView>(R.id.scrollMain).post { findViewById<android.widget.ScrollView>(R.id.scrollMain).scrollTo(0, savedInstanceState?.getInt("pg_scroll_y", 0) ?: 0) }
+        advancedOpen = savedInstanceState?.getBoolean("pg_advanced_open", false) ?: false
+        window.statusBarColor = getColor(if (night) R.color.pg_header_start else R.color.pg_header_start)
+        window.navigationBarColor = getColor(if (night && Session.amoled) R.color.pg_amoled_black else R.color.pg_bg)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.isAppearanceLightStatusBars = !night
+        bars.isAppearanceLightNavigationBars = !night
 
         imgOriginal = findViewById(R.id.imgOriginal)
         imgPixel = findViewById(R.id.imgPixel)
@@ -174,6 +188,28 @@ class MainActivity : AppCompatActivity() {
         boxAdvanced = findViewById(R.id.boxAdvanced)
         rowAdvExtended = findViewById(R.id.rowAdvExtended)
         tvSettingsNotice = findViewById(R.id.tvSettingsNotice)
+        val spThemeMode = findViewById<Spinner>(R.id.spThemeMode)
+        val swAmoled = findViewById<MaterialSwitch>(R.id.swAmoled)
+        val themeLabels = listOf(getString(R.string.theme_system), getString(R.string.theme_light), getString(R.string.theme_dark))
+        spThemeMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, themeLabels)
+        spThemeMode.setSelection(listOf("system", "light", "dark").indexOf(Session.themeMode).coerceAtLeast(0), false)
+        swAmoled.isChecked = Session.amoled
+        swAmoled.isEnabled = Session.themeMode == "dark" || (Session.themeMode == "system" && (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+        spThemeMode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val next = listOf("system", "light", "dark").getOrElse(position) { "system" }
+                if (next != Session.themeMode) {
+                    Session.themeMode = next
+                    Session.save(this@MainActivity)
+                    AppCompatDelegate.setDefaultNightMode(when (next) { "light" -> AppCompatDelegate.MODE_NIGHT_NO; "dark" -> AppCompatDelegate.MODE_NIGHT_YES; else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM })
+                    recreate()
+                }
+            }
+        }
+        swAmoled.setOnCheckedChangeListener { _, checked ->
+            if (Session.amoled != checked) { Session.amoled = checked; Session.save(this); recreate() }
+        }
 
         setupSpinner(spLevel, R.array.levels)
         setupSpinner(spPaletteMode, R.array.palette_modes)
@@ -213,6 +249,12 @@ class MainActivity : AppCompatActivity() {
         if (Session.lastImageUri.isNotEmpty()) {
             runCatching { loadImage(Uri.parse(Session.lastImageUri)) }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("pg_scroll_y", findViewById<android.widget.ScrollView>(R.id.scrollMain)?.scrollY ?: 0)
+        outState.putBoolean("pg_advanced_open", advancedOpen)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -644,7 +686,7 @@ class MainActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         val side = minOf((resources.displayMetrics.widthPixels * 0.42f).toInt(), (200 * d).toInt())
         val frame = FrameLayout(this).apply {
-            setBackgroundColor(0xFF15101F.toInt())
+            setBackgroundColor(getColor(R.color.pg_overlay_bg))
             elevation = 12 * d
             visibility = View.GONE
         }

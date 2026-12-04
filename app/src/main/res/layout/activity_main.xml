@@ -7,6 +7,7 @@
     android:orientation="vertical">
 
     <ScrollView
+        android:id="@+id/scrollMain"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -51,7 +52,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="PixelGlory"
-                            android:textColor="#FFFFFF"
+                            android:textColor="@color/pg_text"
                             android:textSize="28sp"
                             android:textStyle="bold" />
 
@@ -59,7 +60,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Gambar pixel-art otomatis"
-                            android:textColor="#D4D0F2"
+                            android:textColor="@color/pg_text_dim"
                             android:textSize="14sp" />
                     </LinearLayout>
                 </LinearLayout>
@@ -69,7 +70,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:text="by SuperLuFi - VikingGlory"
-                    android:textColor="@color/pg_gold"
+                    android:textColor="@color/pg_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -87,7 +88,7 @@
                     android:paddingEnd="14dp"
                     android:paddingBottom="6dp"
                     android:text="Layanan aksesibilitas belum aktif"
-                    android:textColor="#FFFFFF"
+                    android:textColor="@color/pg_text"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -96,6 +97,23 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="16dp">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:padding="16dp">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/theme_title" android:textAppearance="@style/PG.Section" />
+                        <Spinner android:id="@+id/spThemeMode" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:layout_marginTop="8dp" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swAmoled" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/theme_amoled" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="@string/theme_amoled_help" android:textColor="@color/pg_text_dim" android:textSize="12sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <!-- ========== GAMBAR ========== -->
                 <com.google.android.material.card.MaterialCardView

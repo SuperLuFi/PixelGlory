@@ -1,45 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PixelGlory" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/pg_primary</item>
-        <item name="colorOnPrimary">@color/pg_on_primary</item>
-        <item name="colorSecondaryContainer">@color/pg_tile</item>
-        <item name="colorOnSecondaryContainer">@color/pg_text</item>
-        <item name="colorSurface">@color/pg_card</item>
-        <item name="colorOnSurface">@color/pg_text</item>
-        <item name="colorOnSurfaceVariant">@color/pg_text_dim</item>
-        <item name="colorOutline">@color/pg_stroke</item>
-        <item name="android:colorBackground">@color/pg_bg</item>
-        <item name="colorOnBackground">@color/pg_text</item>
-        <item name="android:statusBarColor">@color/pg_header_start</item>
-        <item name="android:navigationBarColor">@color/pg_card</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="materialCardViewStyle">@style/Widget.PG.Card</item>
-    </style>
-
-    <style name="Widget.PG.Card" parent="Widget.Material3.CardView.Filled">
-        <item name="cardBackgroundColor">@color/pg_card</item>
-        <item name="strokeColor">@color/pg_stroke</item>
-        <item name="strokeWidth">1dp</item>
-        <item name="cardCornerRadius">20dp</item>
-        <item name="cardElevation">0dp</item>
-    </style>
-
-    <style name="PG.Section" parent="TextAppearance.Material3.TitleMedium">
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/pg_text</item>
-    </style>
-
-    <style name="PG.Label" parent="TextAppearance.Material3.LabelLarge">
-        <item name="android:textColor">@color/pg_text_dim</item>
-    </style>
-
-    <style name="PG.StatValue" parent="TextAppearance.Material3.TitleMedium">
-        <item name="android:textStyle">bold</item>
-        <item name="android:textColor">@color/pg_text</item>
-    </style>
-
-    <style name="PG.StatLabel" parent="TextAppearance.Material3.LabelSmall">
-        <item name="android:textColor">@color/pg_text_dim</item>
-    </style>
+ <style name="Theme.PixelGlory" parent="Theme.Material3.DayNight.NoActionBar">
+  <item name="colorPrimary">@color/pg_primary</item><item name="colorOnPrimary">@color/pg_on_primary</item><item name="colorSecondary">@color/pg_primary</item><item name="colorSecondaryContainer">@color/pg_tile</item><item name="colorOnSecondaryContainer">@color/pg_text</item>
+  <item name="colorSurface">@color/pg_card</item><item name="colorOnSurface">@color/pg_text</item><item name="colorOnSurfaceVariant">@color/pg_text_dim</item><item name="colorOutline">@color/pg_stroke</item>
+  <item name="android:colorBackground">@color/pg_bg</item><item name="colorOnBackground">@color/pg_text</item><item name="android:windowBackground">@color/pg_bg</item>
+  <item name="android:statusBarColor">@color/pg_header_start</item><item name="android:navigationBarColor">@color/pg_bg</item><item name="android:windowLightStatusBar">?attr/isLightTheme</item><item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
+  <item name="materialCardViewStyle">@style/Widget.PG.Card</item>
+ </style>
+ <style name="Theme.PixelGlory.Black" parent="Theme.PixelGlory">
+  <item name="android:colorBackground">@color/pg_amoled_black</item><item name="android:windowBackground">@color/pg_amoled_black</item><item name="colorSurface">@color/pg_amoled_black</item>
+ </style>
+ <style name="Widget.PG.Card" parent="Widget.Material3.CardView.Filled"><item name="cardBackgroundColor">@color/pg_card</item><item name="strokeColor">@color/pg_stroke</item><item name="strokeWidth">1dp</item><item name="cardCornerRadius">20dp</item><item name="cardElevation">0dp</item></style>
+ <style name="PG.Section" parent="TextAppearance.Material3.TitleMedium"><item name="android:textStyle">bold</item><item name="android:textColor">@color/pg_primary</item></style>
+ <style name="PG.Label" parent="TextAppearance.Material3.LabelLarge"><item name="android:textColor">@color/pg_text_dim</item></style>
+ <style name="PG.StatValue" parent="TextAppearance.Material3.TitleMedium"><item name="android:textStyle">bold</item><item name="android:textColor">@color/pg_text</item></style>
+ <style name="PG.StatLabel" parent="TextAppearance.Material3.LabelSmall"><item name="android:textColor">@color/pg_text_dim</item></style>
 </resources>

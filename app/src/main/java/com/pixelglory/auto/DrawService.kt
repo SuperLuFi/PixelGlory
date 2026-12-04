@@ -194,7 +194,7 @@ class DrawService : AccessibilityService() {
             background = GradientDrawable().apply {
                 setColor(0xCC15101F.toInt())
                 cornerRadius = 22 * d
-                setStroke(maxOf(1, d.toInt()), 0x4DA78BFA)
+                setStroke(maxOf(1, d.toInt()), 0x66F2287B)
             }
             setPadding(pad, pad, pad, pad)
         }
