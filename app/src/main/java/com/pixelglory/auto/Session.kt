@@ -69,7 +69,15 @@ object Session {
     fun load(ctx: Context) {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         themeMode = runCatching { p.getString("themeMode", "system") ?: "system" }.getOrDefault("system").let { if (it in setOf("system", "light", "dark")) it else "system" }
-        amoled = runCatching { p.getBoolean("amoled", false) }.getOrDefault(false)
+        // One-time default migration: enable AMOLED for existing and fresh installs once.
+        // Later user changes are respected because the migration flag is persisted.
+        val amoledMigrated = p.getBoolean("amoled_default_migrated_v1", false)
+        if (!amoledMigrated) {
+            amoled = true
+            p.edit().putBoolean("amoled", true).putBoolean("amoled_default_migrated_v1", true).apply()
+        } else {
+            amoled = runCatching { p.getBoolean("amoled", true) }.getOrDefault(true)
+        }
         appLanguage = runCatching { p.getString("appLanguage", "system") ?: "system" }.getOrDefault("system").let { if (it in setOf("system", "id", "en")) it else "system" }
         size = p.getInt("gridSize", 64)
         level = p.getInt("level", 4)
