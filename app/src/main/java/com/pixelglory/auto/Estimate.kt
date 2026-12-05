@@ -1,5 +1,7 @@
 package com.pixelglory.auto
 
+import java.util.Locale
+
 /** Perkiraan total waktu menggambar dari pengaturan dan kalibrasi yang tersimpan di Session. */
 object Estimate {
     fun totalSeconds(speedSeconds: Double = Session.speedSeconds): Double {
@@ -36,9 +38,9 @@ object Estimate {
     }
 
     /** "12:40" atau "1:05:09". */
-    fun format(totalSeconds: Double): String {
+    fun format(totalSeconds: Double, locale: Locale = Locale.getDefault()): String {
         val s = totalSeconds.toLong().coerceAtLeast(0L)
         val h = s / 3600; val m = (s % 3600) / 60; val ss = s % 60
-        return if (h > 0) "%d:%02d:%02d".format(h, m, ss) else "%02d:%02d".format(m, ss)
+        return if (h > 0) String.format(locale, "%d:%02d:%02d", h, m, ss) else String.format(locale, "%02d:%02d", m, ss)
     }
 }

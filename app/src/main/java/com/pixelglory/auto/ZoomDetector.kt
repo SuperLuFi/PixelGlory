@@ -183,6 +183,10 @@ object ZoomDetector {
         val rowP = rowProfile(pix, w, h, (leftI + 8 * k).toInt(), (rightI - 8 * k).toInt())
         val (topI, _) = snapEdge(rowP, (thumb.t + 11 * k).roundToInt(), radius, n)
         val bottomEdge = topI + width / 2f
+        if (leftI < 0 || rightI > w || topI < 0 || bottomEdge > h) {
+            throw DetectionException("Batas kanvas tidak terlihat utuh pada screenshot.",
+                "$info; kanvas=($leftI,$topI)-($rightI,$bottomEdge); screenshot=${w}x$h")
+        }
         val xa = leftI + 4; val xb = rightI - 4; val ya = topI + 4; val yb = min(h, (bottomEdge - 4f).toInt())
         if (xb - xa < 100 || yb - ya < 100) throw DetectionException("Area kanvas terlalu kecil.", info)
         val xProfile = DoubleArray(xb - xa); val yProfile = DoubleArray(yb - ya)

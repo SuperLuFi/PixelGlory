@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swEaseOut: MaterialSwitch
     private lateinit var swExtendedTest: MaterialSwitch
     private lateinit var swDrawDrag: MaterialSwitch
+    private lateinit var swBlockZoomExperiment: MaterialSwitch
     private lateinit var spSampling: Spinner
     private lateinit var spRenderMode: Spinner
     private lateinit var spCrop: Spinner
@@ -95,6 +96,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swAutoResize: MaterialSwitch
     private lateinit var lblSpeed: TextView
     private lateinit var lblDelay: TextView
+    private lateinit var tvSpeedWarning: TextView
     private lateinit var tvStatus: TextView
     private lateinit var spSpeed: Spinner
     private lateinit var tvModeNote: TextView
@@ -172,6 +174,7 @@ class MainActivity : AppCompatActivity() {
         swEaseOut = findViewById(R.id.swEaseOut)
         swExtendedTest = findViewById(R.id.swExtendedTest)
         swDrawDrag = findViewById(R.id.swDrawDrag)
+        swBlockZoomExperiment = findViewById(R.id.swBlockZoomExperiment)
         spSampling = findViewById(R.id.spSampling)
         spRenderMode = findViewById(R.id.spRenderMode)
         spCrop = findViewById(R.id.spCrop)
@@ -183,6 +186,7 @@ class MainActivity : AppCompatActivity() {
         swAutoResize = findViewById(R.id.swAutoResize)
         lblSpeed = findViewById(R.id.lblSpeed)
         lblDelay = findViewById(R.id.lblDelay)
+        tvSpeedWarning = findViewById(R.id.tvSpeedWarning)
         tvStatus = findViewById(R.id.tvStatus)
         spSpeed = findViewById(R.id.spSpeed)
         tvModeNote = findViewById(R.id.tvModeNote)
@@ -192,6 +196,21 @@ class MainActivity : AppCompatActivity() {
         tvSettingsNotice = findViewById(R.id.tvSettingsNotice)
         val spThemeMode = findViewById<Spinner>(R.id.spThemeMode)
         val swAmoled = findViewById<MaterialSwitch>(R.id.swAmoled)
+        val spLanguage = findViewById<Spinner>(R.id.spLanguage)
+        val languageLabels = listOf(getString(R.string.lang_system), getString(R.string.lang_indonesian), getString(R.string.lang_english))
+        spLanguage.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, languageLabels)
+        spLanguage.setSelection(listOf("system", "id", "en").indexOf(Session.appLanguage).coerceAtLeast(0), false)
+        spLanguage.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val next = listOf("system", "id", "en").getOrElse(position) { "system" }
+                if (next != Session.appLanguage) {
+                    Session.appLanguage = next
+                    Session.save(this@MainActivity)
+                    AppCompatDelegate.setApplicationLocales(androidx.core.os.LocaleListCompat.forLanguageTags(when (next) { "id" -> "id"; "en" -> "en"; else -> "" }))
+                }
+            }
+        }
         val themeLabels = listOf(getString(R.string.theme_system), getString(R.string.theme_light), getString(R.string.theme_dark))
         spThemeMode.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, themeLabels)
         spThemeMode.setSelection(listOf("system", "light", "dark").indexOf(Session.themeMode).coerceAtLeast(0), false)
@@ -225,7 +244,7 @@ class MainActivity : AppCompatActivity() {
         lastSignature = settingsSignature()
         btnAdvanced.setOnClickListener {
             advancedOpen = !advancedOpen
-            btnAdvanced.text = if (advancedOpen) "Lanjutan ▴" else "Lanjutan ▾"
+            btnAdvanced.text = if (advancedOpen) getString(R.string.advanced_up) else getString(R.string.advanced)
             updateLabels()
         }
 
@@ -238,10 +257,9 @@ class MainActivity : AppCompatActivity() {
         spPaletteMode.isEnabled = classicAvailable
         tvModeNote.text = when {
             Build.VERSION.SDK_INT < 30 ->
-                "Pro memerlukan Android 11 atau lebih baru. HP ini Android ${Build.VERSION.RELEASE}, " +
-                    "dan Klasik belum tersedia di versi ini."
-            !classicAvailable -> "Klasik belum tersedia di versi ini. Saat ini hanya mode Pro."
-            else -> "Pro: hasil lebih halus, lebih lama digambar. Klasik: cepat, cocok untuk gambar sederhana."
+                getString(R.string.mode_pro_note, Build.VERSION.RELEASE)
+            !classicAvailable -> getString(R.string.classic_unavailable)
+            else -> getString(R.string.mode_note)
         }
         updateDetectStatus()
         findViewById<MaterialButton>(R.id.btnStart).setOnClickListener { startDrawing() }
@@ -262,6 +280,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         findViewById<MaterialSwitch>(R.id.swAmoled)?.isEnabled = isEffectiveDark()
+        updateLabels()
         updateStatus()
     }
 
@@ -269,34 +288,33 @@ class MainActivity : AppCompatActivity() {
     private fun detectScreen(uri: Uri) {
         lifecycleScope.launch {
             val progress = MaterialAlertDialogBuilder(this@MainActivity)
-                .setMessage("Menganalisis screenshot layar game…").setCancelable(false).create()
+                .setMessage(getString(R.string.analyzing)).setCancelable(false).create()
             progress.show()
             var decodedForDebug: Bitmap? = null
             try {
                 val decoded = withContext(Dispatchers.IO) {
                     val options = BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888 }
                     contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                } ?: error("Gagal membaca screenshot.")
+                } ?: error(getString(R.string.read_screenshot_failed))
                 decodedForDebug = decoded
                 val real = android.graphics.Point()
                 @Suppress("DEPRECATION")
                 (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(real)
                 val sw = max(real.x, real.y); val sh = minOf(real.x, real.y)
-                val palette = withContext(Dispatchers.Default) { PaletteDetector.detect(decoded, sw, sh) }
                 val bw = decoded.width; val bh = decoded.height
                 val pix = withContext(Dispatchers.Default) { ZoomDetector.pixelsOf(decoded) }
                 val zoomView = withContext(Dispatchers.Default) { ZoomDetector.isZoomView(pix, bw, bh) }
                 if (zoomView) {
                     val zr = withContext(Dispatchers.Default) { ZoomDetector.detectZoom(pix, bw, bh) }
+                    val palette = withContext(Dispatchers.Default) { PaletteDetector.detect(decoded, sw, sh) }
                     progress.dismiss()
                     showZoomPreview(decoded, palette, zr, sw, sh)
                 } else {
+                    val palette = withContext(Dispatchers.Default) { PaletteDetector.detect(decoded, sw, sh) }
                     val canvas = withContext(Dispatchers.Default) { CanvasDetector.detect(decoded) }
                     progress.dismiss()
                     if (canvas.gridSize == 128) {
-                        showDetectionError("Grid 128 butuh zoom 200%",
-                            "Screenshot ini zoom 100%, sel 128 terlalu kecil untuk diketuk akurat. " +
-                                "Di game, atur zoom ke 200% secara manual, gulir kanvas mentok ATAS, lalu upload ulang.")
+                        showDetectionError(getString(R.string.detect_zoom_required_title), getString(R.string.detect_zoom_required))
                         return@launch
                     }
                     showScreenPreview(decoded, palette, canvas, sw, sh)
@@ -306,20 +324,49 @@ class MainActivity : AppCompatActivity() {
                 showPaletteDetectionFailure(decodedForDebug, e)
             } catch (e: CanvasDetector.DetectionException) {
                 progress.dismiss()
-                showDetectionError("Deteksi canvas gagal", e.message + "\n\n" + e.debug)
+                showDetectionError(getString(R.string.detect_canvas_failed_title), getString(detectionMessageRes(e)))
             } catch (e: ZoomDetector.DetectionException) {
                 progress.dismiss()
-                showDetectionError("Deteksi zoom 128 gagal", e.message + "\n\n" + e.debug)
+                showDetectionError(getString(R.string.detect_zoom_failed_title), getString(detectionMessageRes(e)))
             } catch (e: Exception) {
                 progress.dismiss()
-                showDetectionError("Deteksi gagal", e.message ?: e.javaClass.simpleName)
+                showDetectionError(getString(R.string.detect_failed_title), getString(R.string.detect_generic_help))
             }
+        }
+    }
+
+    private fun detectionMessageRes(error: Throwable): Int {
+        val message = error.message.orEmpty()
+        return when (error) {
+            is PaletteDetector.DetectionException -> when {
+                message.startsWith("Ukuran screenshot") -> R.string.detect_resolution_mismatch
+                message.contains("landscape", ignoreCase = true) -> R.string.detect_landscape_required
+                message.startsWith("Area kerja hanya") -> R.string.detect_palette_bottom_cut
+                message.contains("warna cocok") -> R.string.detect_palette_partial
+                else -> R.string.detect_palette_not_visible
+            }
+            is CanvasDetector.DetectionException -> when {
+                message.startsWith("Screenshot terlalu kecil") -> R.string.detect_screenshot_too_small
+                message.startsWith("Bar kuning tidak ditemukan") -> R.string.detect_scrollbars_missing
+                message.startsWith("Panjang bar") || message.startsWith("Posisi bar") -> R.string.detect_canvas_clipped
+                else -> R.string.detect_grid_uncertain
+            }
+            is ZoomDetector.DetectionException -> when {
+                message.startsWith("Screenshot terlalu kecil") -> R.string.detect_screenshot_too_small
+                message.startsWith("Bar kuning") -> R.string.detect_scrollbars_missing
+                message.startsWith("Zoom 200%") || message.startsWith("Tidak ada trek gelap") -> R.string.detect_zoom_not_200
+                message.startsWith("Lebar kanvas") || message.startsWith("Area kanvas") || message.startsWith("Batas kanvas") -> R.string.detect_canvas_clipped_narrow
+                message.startsWith("Gulir kanvas") -> R.string.detect_canvas_not_top
+                message.startsWith("Panjang trek") -> R.string.detect_scrollbar_incomplete
+                else -> R.string.detect_zoom_grid_uncertain
+            }
+            else -> R.string.detect_generic_help
         }
     }
 
     private fun showDetectionError(title: String, message: String) {
         MaterialAlertDialogBuilder(this).setTitle(title).setMessage(message)
-            .setPositiveButton("OK", null).show()
+            .setPositiveButton(getString(R.string.ok), null).show()
     }
 
     private fun showScreenPreview(
@@ -334,7 +381,7 @@ class MainActivity : AppCompatActivity() {
                 android.widget.FrameLayout.LayoutParams(-1, -1))
         }
         val summary = TextView(this).apply {
-            text = "Grid ${canvas.gridSize}×${canvas.gridSize} · Pro · ${palette.rows} baris per geser · warna cocok ${palette.matched}/20"
+            text = getString(R.string.detect_summary, canvas.gridSize, palette.rows, palette.matched)
             setPadding(24, 16, 24, 16)
         }
         val content = android.widget.LinearLayout(this).apply {
@@ -342,8 +389,8 @@ class MainActivity : AppCompatActivity() {
             addView(frame, android.widget.LinearLayout.LayoutParams(-1, (260 * resources.displayMetrics.density).toInt()))
             addView(summary)
         }
-        MaterialAlertDialogBuilder(this).setTitle("Hasil deteksi").setView(content)
-            .setPositiveButton("Simpan") { _, _ ->
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.detection_result)).setView(content)
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
                 DrawService.instance?.resetRun()
                 Session.palette = RectF(palette.palette)
                 Session.paletteWork = RectF(palette.work)
@@ -357,8 +404,8 @@ class MainActivity : AppCompatActivity() {
                 bindFromSession()
                 updateDetectStatus()
                 requantize()
-                Toast.makeText(this, "Area layar tersimpan", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Batal", null).show()
+                Toast.makeText(this, getString(R.string.saved_screen_area), Toast.LENGTH_SHORT).show()
+            }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
     private fun showZoomPreview(bitmap: Bitmap, palette: PaletteDetector.Result,
@@ -372,8 +419,7 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams(-1, -1))
         }
         val summary = TextView(this).apply {
-            text = "Grid 128×128 · zoom 200% · 2 tahap (baris 1–64 lalu 65–128) · sel ${"%.1f".format(z.unit)} px · " +
-                "skor grid 128: ${"%.1f".format(zr.score128)} · warna cocok ${palette.matched}/20"
+            text = getString(R.string.detect_zoom_summary, z.unit, zr.score128, palette.matched)
             setPadding(24, 16, 24, 16)
         }
         val content = android.widget.LinearLayout(this).apply {
@@ -381,8 +427,8 @@ class MainActivity : AppCompatActivity() {
             addView(frame, android.widget.LinearLayout.LayoutParams(-1, (260 * resources.displayMetrics.density).toInt()))
             addView(summary)
         }
-        MaterialAlertDialogBuilder(this).setTitle("Hasil deteksi zoom 128").setView(content)
-            .setPositiveButton("Simpan") { _, _ ->
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.zoom_detection_result)).setView(content)
+            .setPositiveButton(getString(R.string.save)) { _, _ ->
                 DrawService.instance?.resetRun()
                 Session.palette = RectF(palette.palette)
                 Session.paletteWork = RectF(palette.work)
@@ -393,8 +439,8 @@ class MainActivity : AppCompatActivity() {
                 Session.size = 128
                 Session.save(this)
                 bindFromSession(); updateDetectStatus(); requantize()
-                Toast.makeText(this, "Kalibrasi zoom 128 tersimpan", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Batal", null).show()
+                Toast.makeText(this, getString(R.string.zoom_saved), Toast.LENGTH_SHORT).show()
+            }.setNegativeButton(getString(R.string.cancel), null).show()
     }
 
     private fun isScreenReady(): Boolean {
@@ -404,7 +450,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateDetectStatus() {
         findViewById<TextView>(R.id.tvDetect).text =
-            if (isScreenReady()) "Area layar: tersimpan" else "Area layar: belum ada. Upload screenshot dulu."
+            if (isScreenReady()) getString(R.string.screen_area_saved) else getString(R.string.screen_area_missing)
     }
 
     private class CanvasDetectionOverlay(context: android.content.Context, private val bounds: RectF, private val gridSize: Int,
@@ -453,15 +499,15 @@ class MainActivity : AppCompatActivity() {
         val scroll = android.widget.ScrollView(this).apply { addView(report) }
         content.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
         MaterialAlertDialogBuilder(this)
-            .setTitle("Deteksi palet gagal")
-            .setMessage(error.message)
+            .setTitle(getString(R.string.detect_palette_failed_title))
+            .setMessage(getString(detectionMessageRes(error)))
             .setView(content)
-            .setNeutralButton("Salin teks debug") { _, _ ->
+            .setNeutralButton(getString(R.string.copy_debug)) { _, _ ->
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PixelGlory palette debug", error.debugText))
-                Toast.makeText(this, "Teks debug disalin", Toast.LENGTH_SHORT).show()
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.app_name), error.debugText))
+                Toast.makeText(this, getString(R.string.debug_copied), Toast.LENGTH_SHORT).show()
             }
-            .setPositiveButton("Tutup", null)
+            .setPositiveButton(getString(R.string.close), null)
             .show()
     }
 
@@ -537,6 +583,7 @@ class MainActivity : AppCompatActivity() {
         swEaseOut.isChecked = Session.extendedEaseOut
         swExtendedTest.isChecked = Session.extendedTestMode
         swDrawDrag.isChecked = Session.extendedDrawDrag
+        swBlockZoomExperiment.isChecked = Session.blockZoomExperimentEnabled
         spSampling.setSelection(Session.sampling.ordinal)
         spRenderMode.setSelection(Session.renderMode.ordinal)
         spCrop.setSelection(Session.cropMode.ordinal)
@@ -557,8 +604,10 @@ class MainActivity : AppCompatActivity() {
         rowAdvExtended.visibility = if (Session.paletteMode == PaletteMode.EXTENDED256) View.VISIBLE else View.GONE
         rowDither.visibility = if (Session.sampling == Sampling.DITHER) View.VISIBLE else View.GONE
         rowCrop.visibility = if (Session.autoResize) View.VISIBLE else View.GONE
-        lblSpeed.text = "Jeda antar ketukan: ${"%.2f".format(Session.speedSeconds)} dtk"
-        lblDelay.text = "Hitung mundur sebelum mulai: ${"%.1f".format(Session.startDelaySeconds)} dtk"
+        lblSpeed.text = getString(R.string.speed_label, Session.speedSeconds)
+        lblDelay.text = getString(R.string.delay_label, Session.startDelaySeconds)
+        tvSpeedWarning.visibility = if (isSpeedAboveSafeLimit()) View.VISIBLE else View.GONE
+        tvSpeedWarning.text = getString(R.string.speed_warning)
     }
 
     private fun wireListeners() {
@@ -575,7 +624,7 @@ class MainActivity : AppCompatActivity() {
             Session.size = newSize
             changed()
             if (newSize == 128 && Session.zoom == null) {
-                Toast.makeText(this, "Preview 128×128 aktif. Untuk menggambar, upload screenshot game pada zoom 200%.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.preview128_active), Toast.LENGTH_LONG).show()
             }
         }
         val spinnerListener = object : AdapterView.OnItemSelectedListener {
@@ -645,6 +694,13 @@ class MainActivity : AppCompatActivity() {
             DrawService.instance?.resetRun() // antrean lama tidak sesuai metode baru
             changed()
         }
+        swBlockZoomExperiment.setOnCheckedChangeListener { _, checked ->
+            if (binding) return@setOnCheckedChangeListener
+            Session.blockZoomExperimentEnabled = checked
+            Session.save(this)
+            // Feature gate only: the legacy 64/128 drawing pipeline is intentionally untouched.
+            Toast.makeText(this, getString(if (checked) R.string.block_zoom_experiment_enabled_notice else R.string.block_zoom_experiment_disabled_notice), Toast.LENGTH_LONG).show()
+        }
         swExtendedTest.setOnCheckedChangeListener { _, checked ->
             if (binding) return@setOnCheckedChangeListener
             Session.extendedTestMode = checked; Session.save(this)
@@ -683,6 +739,12 @@ class MainActivity : AppCompatActivity() {
         wirePreviewSlider(sliderColorBoost)
         wirePreviewSlider(sliderDither)
     }
+
+    /** Batas aman mengikuti preset Normal (80 ms) dan jeda sentuh bawaan (45+45 ms). */
+    private fun isSpeedAboveSafeLimit(): Boolean =
+        Session.speedSeconds < Session.DEFAULT_SAFE_SPEED_SECONDS ||
+            Session.extendedClickHoldMs < Session.DEFAULT_CLICK_HOLD_MS ||
+            Session.extendedAfterReleaseMs < Session.DEFAULT_AFTER_RELEASE_MS
 
     private fun isEffectiveDark(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -842,21 +904,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirm128() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Mode 128×128: zoom 200%")
+            .setTitle(getString(R.string.mode128_title))
             .setMessage(
-                "128 digambar dalam dua tahap (baris 1–64, lalu 65–128) pada zoom 200% supaya ketukan akurat.\n\n" +
-                    "Sebelum upload screenshot, di game:\n" +
-                    "1. Pilih kanvas 128×128.\n" +
-                    "2. Atur zoom ke 200% secara MANUAL (slider zoom sangat sensitif, aplikasi tidak mengaturnya).\n" +
-                    "3. Gulir kanvas sampai mentok ATAS.\n\n" +
-                    "Lalu upload SATU screenshot. Aplikasi memeriksa zoom, posisi gulir, grid, dan area kerja."
+                getString(R.string.mode128_body)
             )
-            .setPositiveButton("Upload screenshot") { _, _ ->
+            .setPositiveButton(getString(R.string.upload_screenshot_action)) { _, _ ->
                 Session.size = 128
                 changed()
                 pickScreenshot.launch(arrayOf("image/*"))
             }
-            .setNegativeButton("Batal") { _, _ -> bindFromSession() }
+            .setNegativeButton(getString(R.string.cancel)) { _, _ -> bindFromSession() }
             .setOnCancelListener { bindFromSession() }
             .show()
     }
@@ -884,15 +941,15 @@ class MainActivity : AppCompatActivity() {
         lastSignature = signature
         val busy = DrawService.instance?.isBusy() == true
         if (busy) {
-            tvSettingsNotice.text = "Pengaturan berubah. Berlaku saat dilanjutkan dari jeda atau saat Mulai berikutnya."
+            tvSettingsNotice.text = getString(R.string.settings_changed)
             if (!busyNoticeShown) {
                 busyNoticeShown = true
-                Toast.makeText(this, "Pengaturan berubah. Berlaku saat dilanjutkan atau Mulai berikutnya.",
+                Toast.makeText(this, getString(R.string.settings_changed_toast),
                     Toast.LENGTH_LONG).show()
             }
         } else {
             busyNoticeShown = false
-            tvSettingsNotice.text = "✓ Tersimpan"
+            tvSettingsNotice.text = getString(R.string.saved)
         }
     }
 
@@ -901,7 +958,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val bmp = withContext(Dispatchers.IO) { decode(uri) }
             if (bmp == null) {
-                Toast.makeText(this@MainActivity, "Gagal membuka gambar", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, getString(R.string.open_image_failed), Toast.LENGTH_SHORT).show()
                 return@launch
             }
             source = bmp
@@ -985,31 +1042,30 @@ class MainActivity : AppCompatActivity() {
         val m = (s % 3600) / 60
         val ss = s % 60
         return when {
-            h > 0 -> "${h}j ${m}m"
-            m > 0 -> "${m}m ${ss}d"
-            else -> "${ss}d"
+            h > 0 -> resources.getQuantityString(R.plurals.duration_hours_minutes, h, h, m)
+            m > 0 -> resources.getQuantityString(R.plurals.duration_minutes_seconds, m, m, ss)
+            else -> resources.getQuantityString(R.plurals.duration_seconds, ss, ss)
         }
     }
 
     // ------------------------------------------------------------------ mulai
     private fun startDrawing() {
         if (Session.indices == null) {
-            Toast.makeText(this, "Pilih gambar dulu", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.choose_image_first), Toast.LENGTH_SHORT).show()
             return
         }
         if (!isScreenReady()) {
             val message = if (Session.size == 128 && Session.zoom == null)
-                "Preview 128×128 sudah bisa dipakai. Untuk menggambar, upload screenshot game dengan zoom 200% dan kanvas di posisi atas."
-            else "Upload screenshot layar game dulu"
+                getString(R.string.preview128_active)
+            else getString(R.string.upload_game_screenshot)
             Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             return
         }
         if (Session.paletteMode == PaletteMode.EXTENDED256 && Build.VERSION.SDK_INT < 30) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Mode Pro belum bisa dipakai")
-                .setMessage("Mode Pro membaca layar game lewat screenshot aksesibilitas, yang baru ada di " +
-                    "Android 11. HP ini Android ${Build.VERSION.RELEASE}.")
-                .setPositiveButton("OK", null).show()
+                .setTitle(getString(R.string.mode_pro_unavailable))
+                .setMessage(getString(R.string.mode_pro_android, Build.VERSION.RELEASE))
+                .setPositiveButton(getString(R.string.ok), null).show()
             return
         }
         val service = DrawService.instance
@@ -1022,7 +1078,7 @@ class MainActivity : AppCompatActivity() {
         service.showFloating()
         Toast.makeText(
             this,
-            "Bar melayang aktif. Buka game (palet paling atas), lalu tekan play.",
+            getString(R.string.floating_active),
             Toast.LENGTH_LONG
         ).show()
         moveTaskToBack(true)
@@ -1033,11 +1089,11 @@ class MainActivity : AppCompatActivity() {
     private fun stopDrawing() {
         val service = DrawService.instance
         val msg = when {
-            service == null -> "Layanan aksesibilitas belum aktif"
-            !service.isBusy() -> "Tidak ada gambar yang sedang berjalan"
+            service == null -> getString(R.string.service_off)
+            !service.isBusy() -> getString(R.string.nothing_running)
             else -> {
                 service.resetRun()
-                "Dihentikan. Tekan play di bar untuk mulai dari awal."
+                getString(R.string.stopped_restart)
             }
         }
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -1060,39 +1116,35 @@ class MainActivity : AppCompatActivity() {
         tilePixels.text = "—"
         tileTime.text = "—"
         updateStatus()
-        Toast.makeText(this, "Gambar direset. Pilih gambar baru.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.reset_done), Toast.LENGTH_SHORT).show()
     }
 
     private fun updateStatus() {
         val s = DrawService.instance
         if (s == null) {
-            tvStatus.text = "Layanan aksesibilitas belum aktif"
+            tvStatus.text = getString(R.string.service_off)
             tvStatus.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.dot_off, 0, 0, 0)
         } else {
-            tvStatus.text = "Layanan aktif · ${s.statusLabel()}"
+            tvStatus.text = getString(R.string.service_active, s.statusLabel())
             tvStatus.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.dot_on, 0, 0, 0)
         }
     }
 
     private fun showServiceDialog() {
         MaterialAlertDialogBuilder(this)
-            .setTitle("Aktifkan layanan aksesibilitas")
+            .setTitle(getString(R.string.enable_accessibility))
             .setMessage(
-                "PixelGlory mengetuk layar lewat layanan aksesibilitas.\n\n" +
-                    "1. Buka pengaturan aksesibilitas, pilih PixelGlory, lalu aktifkan.\n\n" +
-                    "Jika tombolnya abu-abu (Android 13+ untuk aplikasi di luar Play Store): " +
-                    "buka Info aplikasi, ketuk menu ⋮ di pojok kanan atas, pilih " +
-                    "\"Izinkan setelan terbatas\", lalu ulangi langkah 1."
+                getString(R.string.service_accessibility_message)
             )
-            .setPositiveButton("Pengaturan aksesibilitas") { _, _ ->
+            .setPositiveButton(getString(R.string.accessibility_settings)) { _, _ ->
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-            .setNeutralButton("Info aplikasi") { _, _ ->
+            .setNeutralButton(getString(R.string.app_info)) { _, _ ->
                 startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
                 )
             }
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
 }

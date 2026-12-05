@@ -154,9 +154,9 @@ class DrawService : AccessibilityService() {
     fun isBusy(): Boolean = state != RunState.IDLE
 
     fun statusLabel(): String = when (state) {
-        RunState.IDLE -> "siap"
-        RunState.RUNNING -> if (pauseFlag) "dijeda" else "menggambar"
-        RunState.PAUSED -> "dijeda"
+        RunState.IDLE -> getString(R.string.status_ready)
+        RunState.RUNNING -> if (pauseFlag) getString(R.string.status_paused) else getString(R.string.status_drawing)
+        RunState.PAUSED -> getString(R.string.status_paused)
     }
 
     // ------------------------------------------------------------------ bar melayang
@@ -347,7 +347,7 @@ class DrawService : AccessibilityService() {
         refreshTimer()
     }
 
-    private val speedNames = arrayOf("Sangat pelan", "Pelan", "Normal", "Cepat", "Sangat cepat")
+    private fun speedName(level: Int) = getString(intArrayOf(R.string.speed_very_slow, R.string.speed_slow, R.string.speed_normal, R.string.speed_fast, R.string.speed_very_fast)[level.coerceIn(0, 4)])
 
     /** Bobot waktu (ms) tiap item antrean menurut pengaturan saat ini. */
     private fun itemWeight(i: Int): Double {
@@ -426,15 +426,15 @@ class DrawService : AccessibilityService() {
         val tv = timerView ?: return
         val now = SystemClock.elapsedRealtime()
         tv.text = when {
-            now < speedLabelUntilMs -> speedNames[Session.nearestSpeedLevel(cfg.speed)]
-            now < doneUntilMs -> "Selesai ✓"
-            state == RunState.IDLE -> "≈ " + Estimate.format(idleEstimate)
-            !timerLive -> "Mulai…"
+            now < speedLabelUntilMs -> speedName(Session.nearestSpeedLevel(cfg.speed))
+            now < doneUntilMs -> getString(R.string.zoom_timer_done)
+            state == RunState.IDLE -> "≈ " + Estimate.format(idleEstimate, resources.configuration.locales[0])
+            !timerLive -> getString(R.string.timer_start)
             state == RunState.RUNNING && !pauseFlag -> {
                 val live = (remainingAtTick - (now - lastTickMs) / 1000.0).coerceAtLeast(0.0)
-                "≈ " + Estimate.format(live)
+                "≈ " + Estimate.format(live, resources.configuration.locales[0])
             }
-            else -> "‖ " + Estimate.format(remainingAtTick)
+            else -> "‖ " + Estimate.format(remainingAtTick, resources.configuration.locales[0])
         }
     }
 
@@ -465,11 +465,11 @@ class DrawService : AccessibilityService() {
                 if (isRunStale()) {
                     // Gambar/pengaturan sudah diganti: jangan lanjutkan antrean lama.
                     resetRun()
-                    toast("Gambar berubah, mulai dari awal")
+                    toast(getString(R.string.toast_image_changed))
                     startDrawing()
                 } else {
                     if (runPaletteMode == PaletteMode.EXTENDED256 && barOverlapsDrawingArea()) {
-                        toast("Bar menutupi canvas/area kerja. Geser bar sebelum melanjutkan.")
+                        toast(getString(R.string.toast_bar_obstructs_resume))
                         return
                     }
                     pauseFlag = false
@@ -488,11 +488,11 @@ class DrawService : AccessibilityService() {
 
     private fun onStopTapped() {
         if (state == RunState.IDLE) {
-            toast("Tidak ada gambar yang sedang berjalan")
+            toast(getString(R.string.nothing_running))
             return
         }
         resetRun()
-        toast("Dihentikan. Tekan play untuk mulai dari awal.")
+        toast(getString(R.string.toast_stopped_restart))
     }
 
     /** Hentikan run (jika ada) dan buang progres. Aman dipanggil kapan saja. */
@@ -517,7 +517,7 @@ class DrawService : AccessibilityService() {
     private fun stopAndClose() {
         resetRun()
         hideFloating()
-        toast("Bar ditutup. Tekan Mulai di aplikasi untuk membukanya lagi.")
+        toast(getString(R.string.toast_bar_closed))
     }
 
     private fun startDrawing() {
@@ -527,19 +527,19 @@ class DrawService : AccessibilityService() {
         val canvas = if (zoomMode) zoom?.stageRect(0) else Session.canvas
         val palette = Session.palette
         if (indices == null) {
-            toast("Buka aplikasi dan pilih gambar dulu")
+            toast(getString(R.string.toast_choose_image))
             return
         }
         if (canvas == null) {
-            toast("Upload screenshot layar game dulu di aplikasi")
+            toast(getString(R.string.upload_game_screenshot))
             return
         }
         if (palette == null) {
-            toast("Upload screenshot layar game dulu di aplikasi")
+            toast(getString(R.string.upload_game_screenshot))
             return
         }
         if (Session.paletteMode == PaletteMode.EXTENDED256 && barOverlapsDrawingArea()) {
-            toast("Bar menutupi canvas/area kerja. Geser bar sebelum Play.")
+            toast(getString(R.string.toast_bar_obstructs_play))
             return
         }
         runPaletteMode = Session.paletteMode
@@ -549,24 +549,24 @@ class DrawService : AccessibilityService() {
         cfg = snapshotCfg()
         timerLive = false
         if (runPaletteMode == PaletteMode.EXTENDED256) {
-            val work = Session.paletteWork ?: run { toast("Upload screenshot layar game dulu di aplikasi"); return }
-            if (Session.framePitchX <= 0f || Session.framePitchY <= 0f) { toast("Upload screenshot layar game dulu di aplikasi"); return }
+            val work = Session.paletteWork ?: run { toast(getString(R.string.upload_game_screenshot)); return }
+            if (Session.framePitchX <= 0f || Session.framePitchY <= 0f) { toast(getString(R.string.upload_game_screenshot)); return }
             val dm = physicalSize()
             if (Session.calibrationScreenWidth != dm.x || Session.calibrationScreenHeight != dm.y) {
                 Session.framePitchX=0f; Session.paletteWork=null; Session.save(this)
-                toast("Resolusi/orientasi berubah. Upload ulang screenshot layar game.")
+                toast(getString(R.string.toast_screen_changed))
                 return
             }
             val calibration = try {
                 ExtendedCalibration.derive(palette, work, Session.frameOriginX.toDouble(),
                     Session.frameOriginY.toDouble(), Session.framePitchX.toDouble(), Session.framePitchY.toDouble(),
                     dm.x, dm.y)
-            } catch (e: Exception) { toast("Kalibrasi Pro: ${e.message ?: e.javaClass.simpleName}"); return }
+            } catch (e: Exception) { toast(getString(R.string.calibration_error, e.message ?: e.javaClass.simpleName)); return }
             extendedCalibration = calibration
             extendedQueue = try {
                 if (zoomMode) ExtendedPlanner.generateZoomQueue(indices, Session.size, zoom!!, calibration, Session.extendedDrawDrag)
                 else ExtendedPlanner.generateQueue(indices, Session.size, canvas, calibration, Session.extendedDrawDrag)
-            } catch (e: Exception) { toast("Rencana Pro: ${e.message ?: e.javaClass.simpleName}"); return }
+            } catch (e: Exception) { toast(getString(R.string.plan_error, e.message ?: e.javaClass.simpleName)); return }
             queue = emptyList()
             dragCoords = null
         } else {
@@ -586,14 +586,14 @@ class DrawService : AccessibilityService() {
         pauseFlag = false
         state = RunState.RUNNING
         refreshPlayButton()
-        toast("Mulai dalam ${"%.1f".format(cfg.startDelay)} dtk. Pindah ke game!")
+        toast(getString(R.string.toast_starting, cfg.startDelay))
 
         job = scope.launch {
             try {
                 delay((cfg.startDelay * 1000).toLong())
                 beginTimer()
                 execute()
-                toast("Selesai menggambar")
+                toast(getString(R.string.toast_drawing_done))
                 doneUntilMs = SystemClock.elapsedRealtime() + 4000
                 resetRun()
             } catch (e: CancellationException) {
@@ -604,7 +604,7 @@ class DrawService : AccessibilityService() {
                     .joinToString(" <- ") { cause ->
                         "${cause.javaClass.simpleName}: ${cause.message ?: "(tanpa pesan)"}"
                     }
-                toast("Berhenti: $detail")
+                toast(getString(R.string.toast_stopped_detail, detail))
                 resetRun()
             }
         }
@@ -654,7 +654,7 @@ class DrawService : AccessibilityService() {
 
     private suspend fun executeExtended() {
         val q = extendedQueue
-        val calibration = extendedCalibration ?: error("Kalibrasi Pro belum tersedia.")
+        val calibration = extendedCalibration ?: error(getString(R.string.err_pro_calibration_missing))
         val total = q.size
         var i = 0
         var lastColor = -1
@@ -717,7 +717,7 @@ class DrawService : AccessibilityService() {
         var point = PaletteScroll.tapPoint(c, index, scroll)
         while (point == null) {
             check(attempts++ < 40 && stuck < 4) {
-                "Palet tidak bisa digeser ke warna $index (posisi baris ${"%.1f".format(scroll)})."
+                getString(R.string.err_palette_scroll, index, scroll)
             }
             val distance = dragger.distanceFor(index, scroll)
             val from = (c.workArea.centerY() + distance / 2.0).toFloat()
@@ -744,8 +744,7 @@ class DrawService : AccessibilityService() {
             if (shot != null) {
                 val reading = try {
                     check(shot.width == c.screenWidth && shot.height == c.screenHeight) {
-                        "Ukuran layar ${shot.width}x${shot.height} beda dengan screenshot " +
-                            "${c.screenWidth}x${c.screenHeight}. Upload ulang screenshot."
+                        getString(R.string.err_screen_mismatch, shot.width, shot.height, c.screenWidth, c.screenHeight)
                     }
                     withContext(Dispatchers.Default) { PaletteScroll.read(c) { x, y -> shot.getPixel(x, y) } }
                 } finally { shot.recycle() }
@@ -753,12 +752,11 @@ class DrawService : AccessibilityService() {
             }
             delay(700)
         }
-        error("Palet tidak terbaca dari layar. Pastikan palet terlihat dan tidak tertutup. " +
-            "Jika baru update, matikan lalu aktifkan lagi layanan aksesibilitas.")
+        error(getString(R.string.err_palette_not_read))
     }
 
     private suspend fun captureScreen(): Bitmap? {
-        check(Build.VERSION.SDK_INT >= 30) { "Mode Pro memerlukan Android 11 atau lebih baru." }
+        check(Build.VERSION.SDK_INT >= 30) { getString(R.string.err_android11) }
         return suspendCancellableCoroutine { cont ->
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
@@ -781,7 +779,7 @@ class DrawService : AccessibilityService() {
         if (runPaletteMode == PaletteMode.EXTENDED256 && c != null &&
             !(x >= c.workArea.left + 8 && x <= c.workArea.right - 8 &&
               y >= c.workArea.top + 8 && y <= c.workArea.bottom - 8)) {
-            throw IllegalStateException("Ketukan palet ($x,$y) berada di luar area kerja. Run dibatalkan.")
+            throw IllegalStateException(getString(R.string.err_palette_tap_outside))
         }
         delay(moveSettle)
         dispatchTapOrThrow(x, y, clickHold)
@@ -792,9 +790,9 @@ class DrawService : AccessibilityService() {
     private fun canvasDy(): Float = if (runZoom != null && currentStage == 1) stageDy else 0f
 
     private suspend fun dragCanvasSafe(a: ExtendedAction, moveSettle: Long, afterRelease: Long) {
-        val canvas = activeCanvasRect() ?: error("Area canvas belum tersedia.")
+        val canvas = activeCanvasRect() ?: error(getString(R.string.err_canvas_missing))
         require(canvas.contains(a.x, a.y) && a.path.all { canvas.contains(it.first, it.second) }) {
-            "Seretan keluar dari area canvas."
+            getString(R.string.err_drag_outside)
         }
         val dy = canvasDy()
         delay(moveSettle)
@@ -807,8 +805,8 @@ class DrawService : AccessibilityService() {
     }
 
     private suspend fun clickCanvasSafe(x: Float, y: Float, moveSettle: Long, clickHold: Long, afterRelease: Long) {
-        val canvas = activeCanvasRect() ?: error("Area canvas belum tersedia.")
-        require(canvas.contains(x, y)) { "Ketukan canvas berada di luar area canvas." }
+        val canvas = activeCanvasRect() ?: error(getString(R.string.err_canvas_missing))
+        require(canvas.contains(x, y)) { getString(R.string.err_canvas_tap_outside) }
         delay(moveSettle); dispatchTapOrThrow(x, y + canvasDy(), clickHold); delay(afterRelease)
     }
 
@@ -834,17 +832,17 @@ class DrawService : AccessibilityService() {
 
     /** Pastikan kanvas ada di [stage] (0 = atas, 1 = bawah); geser thumb bar kanan jika perlu. */
     private suspend fun ensureZoomView(stage: Int) {
-        val z = runZoom ?: error("Kalibrasi zoom 128 belum tersedia.")
-        val c = extendedCalibration ?: error("Kalibrasi Pro belum tersedia.")
+        val z = runZoom ?: error(getString(R.string.err_zoom_calibration_missing))
+        val c = extendedCalibration ?: error(getString(R.string.err_pro_calibration_missing))
         val k = c.screenWidth / 2576f
-        var last = "layar tidak terbaca"
+        var last = getString(R.string.zoom_screen_unreadable)
         for (attempt in 1..4) {
             val shot = captureScreen()
             var r: ZoomShot? = null
             if (shot != null) {
                 try {
                     check(shot.width == c.screenWidth && shot.height == c.screenHeight) {
-                        "Ukuran layar ${shot.width}x${shot.height} beda dengan screenshot kalibrasi."
+                        getString(R.string.err_screen_mismatch, shot.width, shot.height, c.screenWidth, c.screenHeight)
                     }
                     r = withContext(Dispatchers.Default) { analyzeZoomShot(shot, z, k) }
                 } finally { shot.recycle() }
@@ -856,7 +854,7 @@ class DrawService : AccessibilityService() {
                     Log.d("Zoom", "tahap $stage terverifikasi (percobaan $attempt), dy=$stageDy")
                     return
                 }
-                last = if (r.run == null) "thumb bar kanan tidak ditemukan" else "thumb belum di ujung trek (terbaca tahap ${r.stage})"
+                last = if (r.run == null) getString(R.string.zoom_thumb_missing) else getString(R.string.zoom_thumb_not_end, r.stage)
                 val run = r.run
                 if (run != null) {
                     val fromY = (run[0] + run[1]) / 2f
@@ -872,22 +870,19 @@ class DrawService : AccessibilityService() {
             }
             delay(700)
         }
-        error("Tampilan zoom gagal pindah ke tahap ${stage + 1} setelah 4 percobaan ($last). " +
-            "Periksa zoom 200% dan bahwa bar melayang tidak menutup bar kanan.")
+        error(getString(R.string.zoom_stage_failed, stage + 1, last))
     }
 
     private suspend fun controlledDrag(
         x1: Float, y1: Float, x2: Float, y2: Float,
         durationMs: Long, holdMs: Long, settleMs: Long, easeOut: Boolean
     ) {
-        require(Build.VERSION.SDK_INT >= 26) {
-            "Mode Pro memerlukan Android API 26 atau lebih baru."
-        }
-        require(durationMs >= 3L) { "Durasi drag harus minimal 3 ms." }
+        require(Build.VERSION.SDK_INT >= 26) { getString(R.string.err_android_api26) }
+        require(durationMs >= 3L) { getString(R.string.err_drag_duration) }
 
-        val c = extendedCalibration ?: error("Kalibrasi Pro belum tersedia.")
+        val c = extendedCalibration ?: error(getString(R.string.err_pro_calibration_missing))
         require(c.workArea.contains(x1,y1) && c.workArea.contains(x2,y2)) {
-            "Drag palet keluar dari area kerja. Run dibatalkan."
+            getString(R.string.err_drag_palette_outside)
         }
         val startX = clampX(x1)
         val startY = clampY(y1)
@@ -942,8 +937,7 @@ class DrawService : AccessibilityService() {
         val builder = GestureDescription.Builder()
         val strokeCount = 1
         require(strokeCount <= GestureDescription.getMaxStrokeCount()) {
-            "Jumlah stroke ($strokeCount) melebihi batas Android " +
-                GestureDescription.getMaxStrokeCount() + "."
+            getString(R.string.err_stroke_count, GestureDescription.getMaxStrokeCount())
         }
         builder.addStroke(stroke)
         dispatchGestureOrThrow(builder.build())
@@ -972,7 +966,7 @@ class DrawService : AccessibilityService() {
             val accepted = dispatchGesture(gesture, callback, null)
             if (!accepted && cont.isActive) cont.resume(false)
         }
-        if (!ok) throw IllegalStateException("Android membatalkan gesture (mode Pro).")
+        if (!ok) throw IllegalStateException(getString(R.string.err_gesture_cancelled))
     }
 
     /** Pulihkan keadaan game setelah jeda: gulung palet lagi + pilih ulang warna terakhir. */

@@ -34,6 +34,7 @@ object Session {
     @Volatile var extendedEaseOut: Boolean = true
     var lastImageUri: String = ""
     var themeMode: String = "system"
+    var appLanguage: String = "system"
     var amoled: Boolean = false
 
     // Area layar (piksel fisik). null = belum diatur.
@@ -50,12 +51,17 @@ object Session {
     @Volatile var overlayFolded: Boolean = false
     @Volatile var extendedTestMode: Boolean = false
     @Volatile var extendedDrawDrag: Boolean = true
+    /** Opt-in only; currently gates the isolated block-zoom experiment. */
+    @Volatile var blockZoomExperimentEnabled: Boolean = false
 
     private const val PREFS = "pixelglory"
 
     /** Tingkat kecepatan klik (detik jeda antar ketukan), dari paling pelan ke paling cepat. */
     val SPEED_LEVELS = doubleArrayOf(0.20, 0.12, 0.08, 0.05, 0.03)
     const val DEFAULT_SPEED_LEVEL = 2
+    const val DEFAULT_SAFE_SPEED_SECONDS = 0.08
+    const val DEFAULT_CLICK_HOLD_MS = 45L
+    const val DEFAULT_AFTER_RELEASE_MS = 45L
 
     fun nearestSpeedLevel(seconds: Double): Int =
         SPEED_LEVELS.indices.minByOrNull { kotlin.math.abs(SPEED_LEVELS[it] - seconds) } ?: DEFAULT_SPEED_LEVEL
@@ -64,6 +70,7 @@ object Session {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         themeMode = runCatching { p.getString("themeMode", "system") ?: "system" }.getOrDefault("system").let { if (it in setOf("system", "light", "dark")) it else "system" }
         amoled = runCatching { p.getBoolean("amoled", false) }.getOrDefault(false)
+        appLanguage = runCatching { p.getString("appLanguage", "system") ?: "system" }.getOrDefault("system").let { if (it in setOf("system", "id", "en")) it else "system" }
         size = p.getInt("gridSize", 64)
         level = p.getInt("level", 4)
         paletteMode = PaletteMode.EXTENDED256 // mode Klasik belum punya kalibrasi palet: dikunci sementara
@@ -98,12 +105,14 @@ object Session {
         overlayFolded = p.getBoolean("overlayFolded", false)
         extendedTestMode = p.getBoolean("extendedTestMode", false)
         extendedDrawDrag = p.getBoolean("extDrawDrag", true)
+        blockZoomExperimentEnabled = p.getBoolean("blockZoomExperimentEnabled", false)
     }
 
     fun save(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             putString("themeMode", themeMode)
             putBoolean("amoled", amoled)
+            putString("appLanguage", appLanguage)
             putInt("gridSize", size)
             putInt("level", level)
             putString("paletteMode", paletteMode.name)
@@ -138,6 +147,7 @@ object Session {
             putBoolean("overlayFolded", overlayFolded)
             putBoolean("extendedTestMode", extendedTestMode)
             putBoolean("extDrawDrag", extendedDrawDrag)
+            putBoolean("blockZoomExperimentEnabled", blockZoomExperimentEnabled)
         }.apply()
     }
 

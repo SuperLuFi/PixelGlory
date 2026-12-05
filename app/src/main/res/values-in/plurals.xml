@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+<plurals name="duration_hours_minutes"><item quantity="other">%1$d jam %2$d mnt</item></plurals>
+<plurals name="duration_minutes_seconds"><item quantity="other">%1$d mnt %2$d dtk</item></plurals>
+<plurals name="duration_seconds"><item quantity="other">%1$d dtk</item></plurals>
+</resources>

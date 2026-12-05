@@ -23,6 +23,16 @@ class CircleIconButton(ctx: Context, kind: Kind) : View(ctx) {
         set(v) { field = v.coerceIn(0f, 1f); invalidate() }
 
     private val d = resources.displayMetrics.density
+    init {
+        contentDescription = context.getString(when (kind) {
+            Kind.PLAY, Kind.PAUSE -> R.string.overlay_play
+            Kind.STOP -> R.string.overlay_stop
+            Kind.SLOWER -> R.string.overlay_slower
+            Kind.FASTER -> R.string.overlay_faster
+            Kind.FOLD -> R.string.overlay_fold
+            Kind.UNFOLD -> R.string.overlay_unfold
+        })
+    }
     private val tone = 0xFFEDE9FE.toInt()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tone }
     private val soft = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1FEDE9FE }

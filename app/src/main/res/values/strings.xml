@@ -1,43 +1,224 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">PixelGlory</string>
-    <string name="service_description">Dipakai PixelGlory untuk mengetuk layar (menggambar pixel-art otomatis) dan menampilkan tombol melayang. Tidak membaca isi layar.</string>
+    <string name="service_description">Used by PixelGlory to tap the screen and show floating controls.</string>
+    <string name="theme_title">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_amoled">Pure black (AMOLED)</string>
+    <string name="theme_amoled_help">Use a pure black background in dark mode</string>
+    <string name="speed_warning">High speed can skip pixels. Use the default for clean results.</string>
+    <string name="detect_palette_failed_title">Palette not detected</string>
+    <string name="detect_canvas_failed_title">Canvas not detected</string>
+    <string name="detect_zoom_failed_title">200% zoom detection failed</string>
+    <string name="detect_failed_title">Screenshot detection failed</string>
+    <string name="detect_resolution_mismatch">Screenshot dimensions do not match the device screen. Take a screenshot on this device without cropping or resizing it.</string>
+    <string name="detect_landscape_required">The screenshot must be landscape. Rotate the game screen, then take another screenshot.</string>
+    <string name="detect_palette_not_visible">The full color palette is not visible at the top. Open the game drawing screen, move the palette to the top, and take another screenshot.</string>
+    <string name="detect_palette_partial">Part of the palette is cut off or covered. Show the entire palette and take another screenshot.</string>
+    <string name="detect_palette_bottom_cut">The bottom of the palette or work area is not fully visible. Take another screenshot with the whole work area visible.</string>
+    <string name="detect_screenshot_too_small">Screenshot resolution is too small to analyze. Use the original device screenshot.</string>
+    <string name="detect_scrollbars_missing">Canvas scrollbars were not found. Make sure the screenshot shows the game drawing screen and the full bottom and right edges of the canvas.</string>
+    <string name="detect_canvas_clipped">The canvas is cut off or the screen is too narrow to detect its edges. Try 64×64 or a wider device, and show the full top and bottom edges.</string>
+    <string name="detect_canvas_clipped_narrow">The 200% zoom canvas does not fit the screen width. Try 64×64 or a device with a wider screen.</string>
+    <string name="detect_canvas_not_top">The top of the canvas is not fully visible. Scroll all the way to the top, then take another screenshot.</string>
+    <string name="detect_zoom_not_200">Zoom is not 200%. Set the game zoom to 200% manually, then take another screenshot.</string>
+    <string name="detect_scrollbar_incomplete">The right scrollbar is not fully visible. Make sure the full scrollbar and bottom of the canvas are in the screenshot.</string>
+    <string name="detect_grid_uncertain">Grid lines are unclear. Make sure the full canvas is visible and unobstructed, then take another screenshot.</string>
+    <string name="detect_zoom_grid_uncertain">The 128×128 grid could not be confirmed. Check 200% zoom, full canvas visibility, and image sharpness.</string>
+    <string name="detect_zoom_required_title">200% zoom required</string>
+    <string name="detect_zoom_required">For a 128×128 grid, set zoom to 200% manually and show the full canvas. If the screen is too narrow, use 64×64 or a wider device.</string>
+    <string name="detect_generic_help">The screenshot could not be analyzed. Show the full palette and canvas, then take another screenshot.</string>
+    <string name="detect_summary">Grid %1$d×%1$d · Pro · %2$d rows per scroll · %3$d/20 colors matched</string>
+    <string name="detect_zoom_summary">Grid 128×128 · 200% zoom · 2 stages (rows 1–64 then 65–128) · cell %1$.1f px · grid score %2$.1f · %3$d/20 colors matched</string>
+    <string name="speed_very_slow">Very slow</string>
+    <string name="speed_slow">Slow</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Fast</string>
+    <string name="speed_very_fast">Very fast</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_drawing">Drawing</string>
+    <string name="nothing_running">No image is currently running</string>
+    <string name="upload_game_screenshot">Upload a game screenshot first</string>
+    <string name="toast_image_changed">The image changed. Start over.</string>
+    <string name="toast_bar_obstructs_resume">The bar covers the canvas/work area. Move it before resuming.</string>
+    <string name="toast_stopped_restart">Stopped. Press play to start over.</string>
+    <string name="toast_bar_closed">The bar was closed. Press Start in the app to show it again.</string>
+    <string name="toast_choose_image">Open the app and choose an image first.</string>
+    <string name="toast_bar_obstructs_play">The bar covers the canvas/work area. Move it before pressing Play.</string>
+    <string name="toast_screen_changed">Screen resolution or orientation changed. Upload the game screenshot again.</string>
+    <string name="toast_drawing_done">Drawing complete</string>
+    <string name="toast_starting">Starting in %1$.1f sec. Switch to the game!</string>
+    <string name="toast_stopped_detail">Stopped: %1$s</string>
+    <string name="service_accessibility_message">PixelGlory taps the screen using the accessibility service.
 
+1. Open Accessibility settings, select PixelGlory, and turn it on.
+
+If the switch is greyed out (Android 13+ for apps outside Play Store): open App info, tap ⋮ in the top-right corner, choose “Allow restricted settings”, then repeat step 1.</string>
+    <string name="settings_changed_toast">Settings changed. They apply when resuming or on the next start.</string>
+    <string name="zoom_timer_done">Done ✓</string>
+    <string name="timer_start">Starting…</string>
+    <string name="calibration_error">Pro calibration: %1$s</string>
+    <string name="plan_error">Pro plan: %1$s</string>
     <string-array name="palette_modes">
-        <item>Klasik · 60 warna</item>
-        <item>Pro · 256 warna</item>
+        <item>Classic · 60 colors</item>
+        <item>Pro · 256 colors</item>
     </string-array>
     <string-array name="matching_metrics">
         <item>Lab (perceptual)</item>
         <item>Classic RGB</item>
     </string-array>
     <string-array name="levels">
-        <item>Level 1 · 20 warna</item>
-        <item>Level 2 · 30 warna</item>
-        <item>Level 3 · 40 warna</item>
-        <item>Level 4 · 50 warna</item>
-        <item>Level 5 · 60 warna</item>
+        <item>Level 1 · 20 colors</item>
+        <item>Level 2 · 30 colors</item>
+        <item>Level 3 · 40 colors</item>
+        <item>Level 4 · 50 colors</item>
+        <item>Level 5 · 60 colors</item>
     </string-array>
     <string-array name="samplings">
-        <item>Tajam (titik)</item>
-        <item>Halus (rata-rata area)</item>
-        <item>Dither (difusi)</item>
+        <item>Sharp (dots)</item>
+        <item>Smooth (area average)</item>
+        <item>Dither (diffusion)</item>
     </string-array>
     <string-array name="render_modes">
-        <item>Cepat</item>
-        <item>Akurat</item>
+        <item>Fast</item>
+        <item>Accurate</item>
     </string-array>
     <string-array name="crops">
-        <item>Potong persegi di tengah</item>
-        <item>Regangkan ke persegi</item>
+        <item>Center square crop</item>
+        <item>Stretch to square</item>
     </string-array>
     <string-array name="speed_levels">
-        <item>Sangat pelan</item>
-        <item>Pelan</item>
+        <item>Very slow</item>
+        <item>Slow</item>
         <item>Normal</item>
-        <item>Cepat</item>
-        <item>Sangat cepat</item>
+        <item>Fast</item>
+        <item>Very fast</item>
     </string-array>
-    <string name="theme_title">Tema</string><string name="theme_system">Ikuti sistem</string><string name="theme_light">Terang</string><string name="theme_dark">Gelap</string>
-    <string name="theme_amoled">Hitam pekat (AMOLED)</string><string name="theme_amoled_help">Aktifkan latar hitam murni saat tema gelap</string>
+    <string name="lang_title">Language</string>
+    <string name="lang_system">Follow system</string>
+    <string name="lang_indonesian">Indonesia</string>
+    <string name="lang_english">English</string>
+    <string name="lang_help">Choose the language used by PixelGlory.</string>
+    <string name="header_subtitle">Automatic pixel-art drawing</string>
+    <string name="status_accessibility_off">Accessibility service is not active</string>
+    <string name="section_image">Image</string>
+    <string name="original">ORIGINAL</string>
+    <string name="pixel_result">PIXEL RESULT</string>
+    <string name="pick_image">Choose image</string>
+    <string name="reset_image">Reset image</string>
+    <string name="upload_screenshot">Upload game screenshot</string>
+    <string name="used_colors">colors used</string>
+    <string name="drawn_pixels">pixels drawn</string>
+    <string name="estimated_time">estimated time</string>
+    <string name="settings">Settings</string>
+    <string name="palette_mode">Palette mode</string>
+    <string name="canvas_size">Canvas size (pixels per side)</string>
+    <string name="color_level">Color level</string>
+    <string name="click_speed">Click speed</string>
+    <string name="color_boost">Color boost (0 = original colors)</string>
+    <string name="sampling_method">Sampling method</string>
+    <string name="render_quality">Render quality</string>
+    <string name="accurate_help">Accurate: exact result, but preview takes longer.</string>
+    <string name="dither_strength">Dither strength</string>
+    <string name="auto_resize">Automatically resize image to canvas</string>
+    <string name="crop_mode">Crop mode</string>
+    <string name="advanced">Advanced ▾</string>
+    <string name="color_matching">Color matching method</string>
+    <string name="move_click_release">Move settle (ms) · Click hold (ms) · After release (ms)</string>
+    <string name="drag_settings">Drag hold (ms) and settle (ms)</string>
+    <string name="ease_out">Ease-out while dragging the palette</string>
+    <string name="test_mode">Test mode: select colors only (do not draw on canvas)</string>
+    <string name="draw_drag">Draw using drag (long lines/areas with one touch)</string>
+    <string name="tap_interval">Delay between taps</string>
+    <string name="countdown">Countdown before start</string>
+    <string name="how_to_use">How to use</string>
+    <string name="howto_body">1. In the game, open the drawing screen (palette at the top, zoom 100%) and take a screenshot.
+2. Upload the screenshot, check the result, then tap Save.
+3. Choose an image, tap Start, open the game, then tap play on the floating bar.
+
+Floating bar: play/pause, stop, − and + speed buttons, and remaining-time timer. The arrow button folds it into mini mode. Long-press play to close the bar.</string>
+    <string name="footer">PixelGlory · by SuperLuFi - VikingGlory</string>
+    <string name="stop">Stop</string>
+    <string name="start">Start</string>
+    <string name="advanced_up">Advanced ▴</string>
+    <string name="mode_pro_note">Pro requires Android 11 or later. This phone runs Android %1$s, and Classic is not available in this version.</string>
+    <string name="classic_unavailable">Classic is not available in this version. Only Pro mode is currently available.</string>
+    <string name="mode_note">Pro: smoother results, takes longer to draw. Classic: faster, suitable for simple images.</string>
+    <string name="analyzing">Analyzing game screenshot…</string>
+    <string name="read_screenshot_failed">Could not read screenshot.</string>
+    <string name="ok">OK</string>
+    <string name="detection_result">Detection result</string>
+    <string name="save">Save</string>
+    <string name="saved_screen_area">Screen area saved</string>
+    <string name="cancel">Cancel</string>
+    <string name="zoom_detection_result">128 zoom detection result</string>
+    <string name="zoom_saved">128 zoom calibration saved</string>
+    <string name="screen_area_saved">Screen area: saved</string>
+    <string name="screen_area_missing">Screen area: not set. Upload a screenshot first.</string>
+    <string name="copy_debug">Copy debug text</string>
+    <string name="debug_copied">Debug text copied</string>
+    <string name="close">Close</string>
+    <string name="speed_label">Delay between taps: %1$.2f sec</string>
+    <string name="delay_label">Countdown before start: %1$.1f sec</string>
+    <string name="preview128_active">128×128 preview is ready. To draw, upload a game screenshot at 200% zoom.</string>
+    <string name="mode128_title">128×128 mode: 200% zoom</string>
+    <string name="mode128_body">128 is drawn in two stages (rows 1–64, then 65–128) at 200% zoom for accurate taps.
+
+Before uploading a screenshot, in the game:
+1. Select a 128×128 canvas.
+2. Set zoom to 200% MANUALLY (the zoom slider is very sensitive; the app does not control it).
+3. Scroll the canvas all the way to the TOP.
+
+Then upload ONE screenshot. The app checks zoom, scroll position, grid, and work area.</string>
+    <string name="upload_screenshot_action">Upload screenshot</string>
+    <string name="settings_changed">Settings changed. They apply when resuming from pause or on the next start.</string>
+    <string name="saved">✓ Saved</string>
+    <string name="open_image_failed">Could not open image</string>
+    <string name="choose_image_first">Choose an image first</string>
+    <string name="mode_pro_unavailable">Pro mode is not available yet</string>
+    <string name="mode_pro_android">Pro mode reads the game screen through an accessibility screenshot, available on Android 11 and later. This phone runs Android %1$s.</string>
+    <string name="floating_active">Floating bar is active. Open the game (palette at the top), then press play.</string>
+    <string name="service_off">Accessibility service is not active</string>
+    <string name="stopped_restart">Stopped. Press play on the bar to start over.</string>
+    <string name="reset_done">Image reset. Choose a new image.</string>
+    <string name="service_active">Service active · %1$s</string>
+    <string name="enable_accessibility">Enable accessibility service</string>
+    <string name="accessibility_settings">Accessibility settings</string>
+    <string name="app_info">App info</string>
+    <string name="overlay_play">Play or pause drawing</string>
+    <string name="overlay_stop">Stop drawing</string>
+    <string name="overlay_slower">Decrease drawing speed</string>
+    <string name="overlay_faster">Increase drawing speed</string>
+    <string name="overlay_fold">Collapse floating controls</string>
+    <string name="overlay_unfold">Expand floating controls</string>
+    <string name="err_palette_scroll">Could not scroll the palette to color %1$d (row position %2$.1f).</string>
+    <string name="err_screen_mismatch">Screen size %1$dx%2$d differs from calibration screenshot %3$dx%4$d. Upload the screenshot again.</string>
+    <string name="err_palette_not_read">The palette could not be read. Make sure it is visible and unobstructed. If you just updated, turn the accessibility service off and on again.</string>
+    <string name="err_android11">Pro mode requires Android 11 or later.</string>
+    <string name="err_palette_tap_outside">A palette tap was outside the work area. The run was cancelled.</string>
+    <string name="err_canvas_missing">Canvas area is not available.</string>
+    <string name="err_drag_outside">A drag moved outside the canvas area.</string>
+    <string name="err_canvas_tap_outside">A canvas tap was outside the canvas area.</string>
+    <string name="err_zoom_calibration_missing">128 zoom calibration is not available.</string>
+    <string name="err_pro_calibration_missing">Pro calibration is not available.</string>
+    <string name="err_drag_duration">Drag duration must be at least 3 ms.</string>
+    <string name="err_drag_palette_outside">Palette drag moved outside the work area. The run was cancelled.</string>
+    <string name="err_gesture_cancelled">Android cancelled the gesture (Pro mode).</string>
+    <string name="footer_byline">by SuperLuFi - VikingGlory</string>
+    <string name="logo_description">PixelGlory logo</string>
+    <string name="original_image_description">Original image</string>
+    <string name="pixel_result_description">Pixel-art result</string>
+    <string name="zoom_screen_unreadable">Screen could not be read</string>
+    <string name="zoom_thumb_missing">Right scrollbar thumb was not found</string>
+    <string name="zoom_thumb_not_end">Thumb is not at the end of the track (detected stage %1$d)</string>
+    <string name="zoom_stage_failed">Zoom view could not move to stage %1$d after 4 attempts (%2$s). Check 200%% zoom and make sure the floating bar does not cover the right scrollbar.</string>
+    <string name="err_android_api26">Pro mode requires Android API 26 or later.</string>
+    <string name="err_stroke_count">Android allows at most %1$d gesture strokes.</string>
+    <string name="block_zoom_experiment_title">Experimental mode: block zoom (128×128)</string>
+    <string name="block_zoom_experiment_warning">Experimental only. Enabling this switch does not start drawing. Block calibration and corner-tap verification are not connected yet; do not use it for a real drawing run.</string>
+    <string name="block_zoom_experiment_enabled_notice">Block zoom experiment enabled. No drawing behavior has changed.</string>
+    <string name="block_zoom_experiment_disabled_notice">Block zoom experiment disabled. Legacy drawing mode is unchanged.</string>
 </resources>

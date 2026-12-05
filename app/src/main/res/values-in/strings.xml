@@ -1,0 +1,224 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PixelGlory</string>
+    <string name="service_description">Dipakai PixelGlory untuk mengetuk layar dan menampilkan tombol melayang.</string>
+    <string name="theme_title">Tema</string>
+    <string name="theme_system">Ikuti sistem</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="theme_amoled">Hitam pekat (AMOLED)</string>
+    <string name="theme_amoled_help">Aktifkan latar hitam murni saat tema gelap</string>
+    <string name="speed_warning">Kecepatan tinggi bisa membuat piksel terlewat. Gunakan default untuk hasil rapi.</string>
+    <string name="detect_palette_failed_title">Palet belum terbaca</string>
+    <string name="detect_canvas_failed_title">Kanvas belum terbaca</string>
+    <string name="detect_zoom_failed_title">Deteksi zoom 200% gagal</string>
+    <string name="detect_failed_title">Deteksi screenshot gagal</string>
+    <string name="detect_resolution_mismatch">Ukuran screenshot tidak cocok dengan ukuran layar perangkat. Ambil screenshot langsung dari perangkat ini, tanpa memotong atau mengubah ukurannya.</string>
+    <string name="detect_landscape_required">Screenshot harus mendatar (landscape). Putar layar game ke posisi mendatar, lalu ambil screenshot ulang.</string>
+    <string name="detect_palette_not_visible">Palet warna tidak terlihat lengkap di bagian atas screenshot. Buka layar gambar game, tampilkan palet di posisi paling atas, lalu ambil screenshot ulang.</string>
+    <string name="detect_palette_partial">Sebagian palet terpotong atau tertutup sehingga warna tidak bisa dikenali. Tampilkan seluruh bagian atas palet dan ambil screenshot ulang.</string>
+    <string name="detect_palette_bottom_cut">Bagian bawah palet atau area kerja tidak terlihat utuh. Ambil screenshot ulang dengan area kerja terlihat penuh.</string>
+    <string name="detect_screenshot_too_small">Resolusi screenshot terlalu kecil untuk dianalisis. Gunakan screenshot asli dari perangkat, bukan gambar yang sudah diperkecil.</string>
+    <string name="detect_scrollbars_missing">Scrollbar kanvas tidak ditemukan. Pastikan screenshot berasal dari layar gambar game dan seluruh sisi bawah serta kanan kanvas terlihat.</string>
+    <string name="detect_canvas_clipped">Kanvas terpotong atau layar terlalu sempit untuk mengenali batas kanvas. Coba ukuran 64×64 atau gunakan perangkat dengan layar lebih lebar. Pastikan bagian atas dan bawah kanvas terlihat.</string>
+    <string name="detect_canvas_clipped_narrow">Kanvas zoom 200% terpotong atau tidak muat pada lebar layar. Coba gunakan 64×64 atau perangkat dengan layar lebih lebar.</string>
+    <string name="detect_canvas_not_top">Bagian atas kanvas belum terlihat penuh. Gulir kanvas sampai mentok atas, pastikan seluruh tepi atas terlihat, lalu ambil screenshot ulang.</string>
+    <string name="detect_zoom_not_200">Zoom belum 200%. Atur zoom game ke 200% secara manual, lalu ambil screenshot ulang.</string>
+    <string name="detect_scrollbar_incomplete">Scrollbar kanan tidak terlihat utuh. Pastikan seluruh scrollbar dan bagian bawah kanvas masuk screenshot.</string>
+    <string name="detect_grid_uncertain">Garis grid belum terbaca dengan jelas. Pastikan kanvas terlihat utuh dan tidak tertutup, lalu ambil screenshot ulang.</string>
+    <string name="detect_zoom_grid_uncertain">Grid 128×128 belum bisa dipastikan. Pastikan zoom 200%, kanvas utuh, dan gambar tidak buram.</string>
+    <string name="detect_zoom_required_title">Zoom 200% diperlukan</string>
+    <string name="detect_zoom_required">Untuk menggambar grid 128×128, atur zoom ke 200% secara manual dan pastikan kanvas terlihat utuh. Jika layar terlalu sempit, gunakan 64×64 atau perangkat dengan layar lebih lebar.</string>
+    <string name="detect_generic_help">Screenshot tidak dapat dianalisis. Pastikan layar game menampilkan palet dan kanvas secara utuh, lalu coba ambil screenshot ulang.</string>
+    <string name="detect_summary">Grid %1$d×%1$d · Pro · %2$d baris per geser · warna cocok %3$d/20</string>
+    <string name="detect_zoom_summary">Grid 128×128 · zoom 200% · 2 tahap (baris 1–64 lalu 65–128) · sel %1$.1f px · skor grid %2$.1f · warna cocok %3$d/20</string>
+    <string name="speed_very_slow">Sangat pelan</string>
+    <string name="speed_slow">Pelan</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Cepat</string>
+    <string name="speed_very_fast">Sangat cepat</string>
+    <string name="status_ready">Siap</string>
+    <string name="status_paused">Dijeda</string>
+    <string name="status_drawing">Menggambar</string>
+    <string name="nothing_running">Tidak ada gambar yang sedang berjalan</string>
+    <string name="upload_game_screenshot">Upload screenshot layar game dulu di aplikasi</string>
+    <string name="toast_image_changed">Gambar berubah, mulai dari awal</string>
+    <string name="toast_bar_obstructs_resume">Bar menutupi canvas/area kerja. Geser bar sebelum melanjutkan.</string>
+    <string name="toast_stopped_restart">Dihentikan. Tekan play untuk mulai dari awal.</string>
+    <string name="toast_bar_closed">Bar ditutup. Tekan Mulai di aplikasi untuk membukanya lagi.</string>
+    <string name="toast_choose_image">Buka aplikasi dan pilih gambar dulu</string>
+    <string name="toast_bar_obstructs_play">Bar menutupi canvas/area kerja. Geser bar sebelum Play.</string>
+    <string name="toast_screen_changed">Resolusi/orientasi berubah. Upload ulang screenshot layar game.</string>
+    <string name="toast_drawing_done">Selesai menggambar</string>
+    <string name="toast_starting">Mulai dalam %1$.1f dtk. Pindah ke game!</string>
+    <string name="toast_stopped_detail">Berhenti: %1$s</string>
+    <string name="service_accessibility_message">PixelGlory mengetuk layar lewat layanan aksesibilitas.
+
+1. Buka pengaturan aksesibilitas, pilih PixelGlory, lalu aktifkan.
+
+Jika tombolnya abu-abu (Android 13+ untuk aplikasi di luar Play Store): buka Info aplikasi, ketuk menu ⋮ di pojok kanan atas, pilih “Izinkan setelan terbatas”, lalu ulangi langkah 1.</string>
+    <string name="settings_changed_toast">Pengaturan berubah. Berlaku saat dilanjutkan atau Mulai berikutnya.</string>
+    <string name="zoom_timer_done">Selesai ✓</string>
+    <string name="timer_start">Mulai…</string>
+    <string name="calibration_error">Kalibrasi Pro: %1$s</string>
+    <string name="plan_error">Rencana Pro: %1$s</string>
+    <string-array name="palette_modes">
+        <item>Klasik · 60 warna</item>
+        <item>Pro · 256 warna</item>
+    </string-array>
+    <string-array name="matching_metrics">
+        <item>Lab (perceptual)</item>
+        <item>Classic RGB</item>
+    </string-array>
+    <string-array name="levels">
+        <item>Level 1 · 20 warna</item>
+        <item>Level 2 · 30 warna</item>
+        <item>Level 3 · 40 warna</item>
+        <item>Level 4 · 50 warna</item>
+        <item>Level 5 · 60 warna</item>
+    </string-array>
+    <string-array name="samplings">
+        <item>Tajam (titik)</item>
+        <item>Halus (rata-rata area)</item>
+        <item>Dither (difusi)</item>
+    </string-array>
+    <string-array name="render_modes">
+        <item>Cepat</item>
+        <item>Akurat</item>
+    </string-array>
+    <string-array name="crops">
+        <item>Potong persegi di tengah</item>
+        <item>Regangkan ke persegi</item>
+    </string-array>
+    <string-array name="speed_levels">
+        <item>Sangat pelan</item>
+        <item>Pelan</item>
+        <item>Normal</item>
+        <item>Cepat</item>
+        <item>Sangat cepat</item>
+    </string-array>
+    <string name="lang_title">Bahasa</string>
+    <string name="lang_system">Ikuti sistem</string>
+    <string name="lang_indonesian">Indonesia</string>
+    <string name="lang_english">English</string>
+    <string name="lang_help">Pilih bahasa yang digunakan PixelGlory.</string>
+    <string name="header_subtitle">Menggambar pixel-art otomatis</string>
+    <string name="status_accessibility_off">Layanan aksesibilitas belum aktif</string>
+    <string name="section_image">Gambar</string>
+    <string name="original">ASLI</string>
+    <string name="pixel_result">HASIL PIXEL</string>
+    <string name="pick_image">Pilih gambar</string>
+    <string name="reset_image">Reset gambar</string>
+    <string name="upload_screenshot">Upload screenshot layar game</string>
+    <string name="used_colors">warna terpakai</string>
+    <string name="drawn_pixels">piksel digambar</string>
+    <string name="estimated_time">perkiraan waktu</string>
+    <string name="settings">Pengaturan</string>
+    <string name="palette_mode">Mode palet</string>
+    <string name="canvas_size">Ukuran kanvas (piksel per sisi)</string>
+    <string name="color_level">Level warna</string>
+    <string name="click_speed">Kecepatan klik</string>
+    <string name="color_boost">Penguat warna (0 = warna asli)</string>
+    <string name="sampling_method">Cara pengambilan sampel</string>
+    <string name="render_quality">Kualitas render</string>
+    <string name="accurate_help">Akurat: hasil persis, tapi preview butuh waktu.</string>
+    <string name="dither_strength">Kekuatan dither</string>
+    <string name="auto_resize">Ubah ukuran gambar otomatis ke kanvas</string>
+    <string name="crop_mode">Pemotongan</string>
+    <string name="advanced">Lanjutan ▾</string>
+    <string name="color_matching">Metode pencocokan warna</string>
+    <string name="move_click_release">Jeda gerak (ms) · Tahan klik (ms) · Jeda setelah lepas (ms)</string>
+    <string name="drag_settings">Drag hold (ms) dan settle (ms)</string>
+    <string name="ease_out">Ease-out saat seret palet</string>
+    <string name="test_mode">Mode tes: pilih warna saja (tanpa gambar canvas)</string>
+    <string name="draw_drag">Gambar dengan seret (garis/bidang panjang sekali sentuh)</string>
+    <string name="tap_interval">Jeda antar ketukan</string>
+    <string name="countdown">Hitung mundur sebelum mulai</string>
+    <string name="how_to_use">Cara pakai</string>
+    <string name="howto_body">1. Di game, buka layar gambar (palet paling atas, zoom 100%) lalu screenshot.
+2. Upload screenshot itu, cek hasilnya, tekan Simpan.
+3. Pilih gambar, tekan Mulai, buka game, tekan play di bar.
+
+Bar melayang: play/pause, stop, tombol − dan + untuk kecepatan, dan timer sisa waktu. Tombol panah melipatnya jadi mode mini. Tekan lama play untuk menutup bar.</string>
+    <string name="footer">PixelGlory · by SuperLuFi - VikingGlory</string>
+    <string name="stop">Hentikan</string>
+    <string name="start">Mulai</string>
+    <string name="advanced_up">Lanjutan ▴</string>
+    <string name="mode_pro_note">Pro memerlukan Android 11 atau lebih baru. HP ini Android %1$s, dan Klasik belum tersedia di versi ini.</string>
+    <string name="classic_unavailable">Klasik belum tersedia di versi ini. Saat ini hanya mode Pro.</string>
+    <string name="mode_note">Pro: hasil lebih halus, lebih lama digambar. Klasik: cepat, cocok untuk gambar sederhana.</string>
+    <string name="analyzing">Menganalisis screenshot layar game…</string>
+    <string name="read_screenshot_failed">Gagal membaca screenshot.</string>
+    <string name="ok">OK</string>
+    <string name="detection_result">Hasil deteksi</string>
+    <string name="save">Simpan</string>
+    <string name="saved_screen_area">Area layar tersimpan</string>
+    <string name="cancel">Batal</string>
+    <string name="zoom_detection_result">Hasil deteksi zoom 128</string>
+    <string name="zoom_saved">Kalibrasi zoom 128 tersimpan</string>
+    <string name="screen_area_saved">Area layar: tersimpan</string>
+    <string name="screen_area_missing">Area layar: belum ada. Upload screenshot dulu.</string>
+    <string name="copy_debug">Salin teks debug</string>
+    <string name="debug_copied">Teks debug disalin</string>
+    <string name="close">Tutup</string>
+    <string name="speed_label">Jeda antar ketukan: %1$.2f dtk</string>
+    <string name="delay_label">Hitung mundur sebelum mulai: %1$.1f dtk</string>
+    <string name="preview128_active">Preview 128×128 aktif. Untuk menggambar, upload screenshot game pada zoom 200%.</string>
+    <string name="mode128_title">Mode 128×128: zoom 200%</string>
+    <string name="mode128_body">128 digambar dalam dua tahap (baris 1–64, lalu 65–128) pada zoom 200% supaya ketukan akurat.
+
+Sebelum upload screenshot, di game:
+1. Pilih kanvas 128×128.
+2. Atur zoom ke 200% secara MANUAL (slider zoom sangat sensitif, aplikasi tidak mengaturnya).
+3. Gulir kanvas sampai mentok ATAS.
+
+Lalu upload SATU screenshot. Aplikasi memeriksa zoom, posisi gulir, grid, dan area kerja.</string>
+    <string name="upload_screenshot_action">Unggah screenshot</string>
+    <string name="settings_changed">Pengaturan berubah. Berlaku saat dilanjutkan dari jeda atau saat Mulai berikutnya.</string>
+    <string name="saved">✓ Tersimpan</string>
+    <string name="open_image_failed">Gagal membuka gambar</string>
+    <string name="choose_image_first">Pilih gambar dulu</string>
+    <string name="mode_pro_unavailable">Mode Pro belum bisa dipakai</string>
+    <string name="mode_pro_android">Mode Pro membaca layar game lewat screenshot aksesibilitas, yang baru ada di Android 11. HP ini Android %1$s.</string>
+    <string name="floating_active">Bar melayang aktif. Buka game (palet paling atas), lalu tekan play.</string>
+    <string name="service_off">Layanan aksesibilitas belum aktif</string>
+    <string name="stopped_restart">Dihentikan. Tekan play di bar untuk mulai dari awal.</string>
+    <string name="reset_done">Gambar direset. Pilih gambar baru.</string>
+    <string name="service_active">Layanan aktif · %1$s</string>
+    <string name="enable_accessibility">Aktifkan layanan aksesibilitas</string>
+    <string name="accessibility_settings">Pengaturan aksesibilitas</string>
+    <string name="app_info">Info aplikasi</string>
+    <string name="overlay_play">Putar atau jeda gambar</string>
+    <string name="overlay_stop">Hentikan gambar</string>
+    <string name="overlay_slower">Perlambat gambar</string>
+    <string name="overlay_faster">Percepat gambar</string>
+    <string name="overlay_fold">Lipat kontrol melayang</string>
+    <string name="overlay_unfold">Buka kontrol melayang</string>
+    <string name="err_palette_scroll">Palet tidak bisa digeser ke warna %1$d (posisi baris %2$.1f).</string>
+    <string name="err_screen_mismatch">Ukuran layar %1$dx%2$d beda dengan screenshot kalibrasi %3$dx%4$d. Upload ulang screenshot.</string>
+    <string name="err_palette_not_read">Palet tidak terbaca dari layar. Pastikan palet terlihat dan tidak tertutup. Jika baru update, matikan lalu aktifkan lagi layanan aksesibilitas.</string>
+    <string name="err_android11">Mode Pro memerlukan Android 11 atau lebih baru.</string>
+    <string name="err_palette_tap_outside">Ketukan palet berada di luar area kerja. Proses dibatalkan.</string>
+    <string name="err_canvas_missing">Area canvas belum tersedia.</string>
+    <string name="err_drag_outside">Seretan keluar dari area canvas.</string>
+    <string name="err_canvas_tap_outside">Ketukan canvas berada di luar area canvas.</string>
+    <string name="err_zoom_calibration_missing">Kalibrasi zoom 128 belum tersedia.</string>
+    <string name="err_pro_calibration_missing">Kalibrasi Pro belum tersedia.</string>
+    <string name="err_drag_duration">Durasi drag harus minimal 3 ms.</string>
+    <string name="err_drag_palette_outside">Drag palet keluar dari area kerja. Proses dibatalkan.</string>
+    <string name="err_gesture_cancelled">Android membatalkan gesture (mode Pro).</string>
+    <string name="footer_byline">oleh SuperLuFi - VikingGlory</string>
+    <string name="logo_description">Logo PixelGlory</string>
+    <string name="original_image_description">Gambar asli</string>
+    <string name="pixel_result_description">Hasil pixel</string>
+    <string name="zoom_screen_unreadable">Layar tidak terbaca</string>
+    <string name="zoom_thumb_missing">Thumb bar kanan tidak ditemukan</string>
+    <string name="zoom_thumb_not_end">Thumb belum di ujung trek (terbaca tahap %1$d)</string>
+    <string name="zoom_stage_failed">Tampilan zoom gagal pindah ke tahap %1$d setelah 4 percobaan (%2$s). Periksa zoom 200%% dan pastikan bar melayang tidak menutup scrollbar kanan.</string>
+    <string name="err_android_api26">Mode Pro memerlukan Android API 26 atau lebih baru.</string>
+    <string name="err_stroke_count">Android mengizinkan maksimal %1$d stroke gesture.</string>
+    <string name="block_zoom_experiment_title">Mode eksperimen: zoom per blok (128×128)</string>
+    <string name="block_zoom_experiment_warning">Khusus eksperimen. Mengaktifkan sakelar ini tidak langsung menggambar. Kalibrasi blok dan verifikasi ketuk pojok belum terhubung; jangan gunakan untuk menggambar sungguhan.</string>
+    <string name="block_zoom_experiment_enabled_notice">Eksperimen zoom per blok aktif. Perilaku menggambar belum berubah.</string>
+    <string name="block_zoom_experiment_disabled_notice">Eksperimen zoom per blok nonaktif. Mode gambar lama tetap sama.</string>
+</resources>

@@ -73,7 +73,7 @@ object CanvasDetector {
         val left=centerX-side/2f; val top=centerY-side/2f
         val rightX=left+side; val bottomY=top+side
         val gapRight=(rb.left-rightX)/k; val gapBottom=(bb.top-bottomY)/k
-        if(left<0f||top<0f||gapRight !in 12f..34f||gapBottom !in 18f..40f)
+        if(left<0f||top<0f||rightX>w||bottomY>h||gapRight !in 12f..34f||gapBottom !in 18f..40f)
             throw DetectionException("Posisi bar tidak sesuai layar gambar pada zoom 100%.",
                 "$barInfo\ngapRight=$gapRight gapBottom=$gapBottom")
 
